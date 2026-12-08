@@ -1,0 +1,55 @@
+name: Market SVG
+on:
+  pull_request:
+    paths:
+      - 'research/market/**'
+      - '.github/workflows/market-svg.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-svg-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 research/market/crypto_market_collector.py --self-test
+          python3 research/market/render_market_svg.py --self-test
+
+  refresh:
+    needs: offline
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.MARKET_SVG_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Collect and validate
+        env:
+          CG_DEMO_API_KEY: ${{ secrets.CG_DEMO_API_KEY }}
+        run: |
+          python3 research/market/crypto_market_collector.py --output "$RUNNER_TEMP/market_data"
+      - name: Render verified snapshot
+        run: |
+          snapshot=$(find "$RUNNER_TEMP/market_data" -mindepth 1 -maxdepth 1 -type d)
+          python3 research/market/render_market_svg.py --snapshot "$snapshot" --output research/market/widgets
+      - name: Publish permitted SVGs only
+        run: |
+          git add -- research/market/widgets/market-light.svg research/market/widgets/market-dark.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(market): refresh static market dashboard"
+          git push origin HEAD:main
