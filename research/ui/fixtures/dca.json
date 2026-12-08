@@ -1,0 +1,11 @@
+{
+  "synthetic": true,
+  "weekly_usd": "50.00",
+  "btc_pct": 70,
+  "weeks": 52,
+  "expected": {
+    "btc_weekly_usd": "35.00",
+    "bnb_weekly_usd": "15.00",
+    "principal_usd": "2600.00"
+  }
+}
