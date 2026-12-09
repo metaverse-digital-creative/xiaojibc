@@ -119,7 +119,10 @@ flowchart TD
 | 排程 | 每 30 分鐘；GitHub 排程及快取可能延遲 |
 | 資料異常或過期 | 保留獨立驗證的 MAX 價格；隱藏正式溢價與境界；JSON 提供各來源診斷 |
 | 台銀備援 | [HaoRate 台銀轉載](https://app.haotool.org/ratewise/open-data/)；轉載變動時間在 60 分鐘內且 MAX 時效合格時，僅顯示 `INDICATIVE` 參考溢價，不標示正式境界 |
-| 時間核對 | SVG 檢查時間及 JSON 來源時間 |
+| 本地備援 | [Fallback JSON](assets/premium-tw-fallback.json)：保存最後一組完整有效快照，保留來源時間與 SHA-256；新資料有效才更新 |
+| FALLBACK | 使用仍符合原有時效的備援快照；僅顯示參考溢價，不判定境界 |
+| LAST KNOWN | 備援過期；只顯示歷史報價與原始時間，不顯示溢價 |
+| 時間核對 | SVG 檢查時間及 JSON 來源時間；備援不得重設來源時間 |
 | 成本 | 不含交易費與滑點 |
 
 </details>
