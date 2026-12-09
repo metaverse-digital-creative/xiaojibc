@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Taipei")
 MAX = "https://max-api.maicoin.com/api/v2/tickers/usdttwd"
-BOT = "https://rate.bot.com.tw/xrt/quote/day/USD/spot/"
+BOT = "https://rate.bot.com.tw/xrt?Lang=zh-TW"
 D = Decimal
 LIMIT = 2_000_000
 NAMES = ("天降機緣", "大機緣", "小機緣", "心如止水", "微風吹拂",
@@ -42,20 +42,23 @@ class Rows(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.rows, self.row, self.cell = [], None, None
+        self.attrs, self.document = {}, []
 
     def handle_starttag(self, tag, attrs):
         if tag == "tr":
             self.row = []
         elif tag == "td" and self.row is not None:
             self.cell = []
+            self.attrs = dict(attrs)
 
     def handle_data(self, data):
+        self.document.append(data)
         if self.cell is not None:
             self.cell.append(data)
 
     def handle_endtag(self, tag):
         if tag == "td" and self.cell is not None:
-            self.row.append(" ".join(" ".join(self.cell).split()))
+            self.row.append((self.attrs, " ".join(" ".join(self.cell).split())))
             self.cell = None
         elif tag == "tr" and self.row is not None:
             self.rows.append(self.row)
@@ -63,26 +66,45 @@ class Rows(HTMLParser):
 
 
 def bank(raw):
+    """Read explicitly labelled USD spot cells and BOT's own quote time.
+
+    Current quote page includes both business and non-business hours.
+    Never substitute cash rates, download time or the current clock.
+    """
     p = Rows()
     p.feed(raw.decode("utf-8-sig"))
-    quotes = {}
+    stamps = set(re.findall(
+        r"牌價最新掛牌時間\s*[:：]\s*(\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}(?::\d{2})?)",
+        " ".join(p.document)))
+    if len(stamps) != 1:
+        raise ValueError("missing or ambiguous BOT page quote timestamp")
+    stamp = next(iter(stamps))
+    fmt = "%Y/%m/%d %H:%M:%S" if stamp.count(":") == 2 else "%Y/%m/%d %H:%M"
+    t = datetime.strptime(stamp, fmt).replace(tzinfo=TZ)
+    pairs = set()
     for row in p.rows:
-        if not any(re.search(r"\bUSD\b", c) for c in row):
+        if not any(re.search(r"\bUSD\b", cell) for _, cell in row):
             continue
-        stamps = re.findall(r"\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}", " ".join(row))
-        if len(set(stamps)) != 1 or len(row) < 6:
-            raise ValueError("ambiguous bank quote")
-        if not all(re.fullmatch(r"\d+(?:\.\d+)?", c) for c in row[-4:]):
-            raise ValueError("unexpected bank columns")
-        stamp = datetime.strptime(stamps[0], "%Y/%m/%d %H:%M:%S").replace(tzinfo=TZ)
-        buy, sell = map(positive, row[-2:])
-        if buy > sell or (stamp in quotes and quotes[stamp] != (buy, sell)):
-            raise ValueError("invalid or conflicting bank quote")
-        quotes[stamp] = (buy, sell)
-    if not quotes:
-        raise ValueError("no timestamped USD bank quote")
-    t = max(quotes)
-    return *quotes[t], t
+        values = {"本行即期買入": set(), "本行即期賣出": set()}
+        for attrs, cell in row:
+            label = attrs.get("data-table")
+            if label not in values:
+                continue
+            if not re.fullmatch(r"\d+(?:\.\d+)?", cell):
+                raise ValueError("invalid labelled BOT spot rate")
+            values[label].add(positive(cell))
+        if not any(values.values()):
+            continue
+        if any(len(v) != 1 for v in values.values()):
+            raise ValueError("missing or conflicting BOT spot cells")
+        buy, sell = (next(iter(values[k])) for k in ("本行即期買入", "本行即期賣出"))
+        if buy > sell:
+            raise ValueError("invalid BOT spot spread")
+        pairs.add((buy, sell))
+    if len(pairs) != 1:
+        raise ValueError("missing or conflicting USD spot quote")
+    buy, sell = next(iter(pairs))
+    return buy, sell, t
 
 
 def realm(p):
@@ -123,16 +145,30 @@ def fetch(url):
 
 def collect():
     hashes = {}
-    try:
-        m = fetch(MAX)
-        hashes["max_sha256"] = hashlib.sha256(m).hexdigest()
-        b = fetch(BOT)
-        hashes["bot_sha256"] = hashlib.sha256(b).hexdigest()
-        s = snapshot(ticker(m), bank(b), datetime.now(timezone.utc))
-    except Exception as e:
-        s = dict(status="DATA UNAVAILABLE", reason=type(e).__name__,
-                 observed_at=datetime.now(TZ).isoformat(), sources={"max": MAX, "bot": BOT})
+    diagnostics = {}
+    parsed = {}
+    for name, url, parser in (("max", MAX, ticker), ("bot", BOT, bank)):
+        stage = "fetch"
+        try:
+            raw = fetch(url)
+            hashes[name+"_sha256"] = hashlib.sha256(raw).hexdigest()
+            stage = "parse"
+            parsed[name] = parser(raw)
+            diagnostics[name] = {"status": "PARSED", "bytes": len(raw),
+                                 "source_time": parsed[name][-1].astimezone(TZ).isoformat()}
+        except Exception as e:
+            # Do not log remote content or credentials; parser messages are static.
+            reason = str(e) if type(e) is ValueError else type(e).__name__
+            diagnostics[name] = {"status": "ERROR", "stage": stage,
+                                 "reason": reason[:160]}
+    now = datetime.now(timezone.utc)
+    if len(parsed) == 2:
+        s = snapshot(parsed["max"], parsed["bot"], now)
+    else:
+        s = dict(status="DATA UNAVAILABLE", reason="source fetch/parse failed",
+                 observed_at=now.astimezone(TZ).isoformat(), sources={"max": MAX, "bot": BOT})
     s["response_hashes"] = hashes
+    s["diagnostics"] = diagnostics
     return s
 
 
@@ -143,8 +179,13 @@ def render(s):
     selected = s["realm_id"] if fresh else 0
     color = COLORS[selected-1] if selected else "#94a3b8"
     stamp = s.get("observed_at", "尚未執行")
-    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else "MAX: not verified / unavailable"
-    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else "BOT: not verified / unavailable"
+    def source_status(name):
+        d = s.get("diagnostics", {}).get(name, {})
+        if d.get("status") == "PARSED":
+            return name.upper() + ": parsed; " + d["source_time"][:16] + " (UTC+8)"
+        return name.upper() + ": " + d.get("stage", "not verified") + " / " + d.get("status", "unavailable")
+    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else source_status("max")
+    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else source_status("bot")
     times = ("MAX " + s["max_at"][11:19] + " / BOT " + s["bot_at"][11:19] + " (UTC+8)"
              if "max_at" in s and "bot_at" in s else "Source timestamps unavailable")
     bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
@@ -181,12 +222,45 @@ class Tests(unittest.TestCase):
     def test_parsers_and_premium(self):
         t = datetime(2026,12,9,14,tzinfo=TZ)
         m = ticker(json.dumps(dict(at=int(t.timestamp()),last="33.06")))
-        b = bank(b"<table><tr><td>2026/12/09 13:59:00</td><td>USD</td><td>32.5</td><td>33.5</td><td>32.98</td><td>33.08</td></tr></table>")
+        b = bank(self.bank_fixture())
         s = snapshot(m,b,t)
         self.assertEqual(s["status"],"FRESH")
         self.assertEqual(s["realm_id"],4)
         self.assertAlmostEqual(float(s["premium_pct"]),.0908265)
         self.assertIn("+0.0908%",render(s))
+
+    @staticmethod
+    def bank_fixture():
+        # Synthetic fixture of the published quote page layout, not live prices.
+        return """<span>牌價最新掛牌時間：</span><span>2026/12/09 13:59</span>
+        <table><tr><td>美金 (USD) 美金 (USD)</td>
+        <td data-table="本行現金買入">32.5</td>
+        <td data-table="本行現金賣出">33.5</td>
+        <td data-table="本行即期買入">32.98</td>
+        <td data-table="本行即期賣出">33.08</td>
+        <td>查詢</td><td>查詢</td><td>32.5</td><td>33.5</td>
+        <td>32.98</td><td>33.08</td></tr></table>""".encode("utf-8")
+
+    def test_bank_label_and_timestamp(self):
+        buy, sell, t = bank(self.bank_fixture())
+        self.assertEqual((buy, sell), (D("32.98"), D("33.08")))
+        self.assertEqual(t, datetime(2026,12,9,13,59,tzinfo=TZ))
+        raw = self.bank_fixture()
+        with self.assertRaises(ValueError):
+            bank(raw.replace("本行即期買入".encode(), b"unknown"))
+        with self.assertRaises(ValueError):
+            bank(raw.replace(b"2026/12/09 13:59", b"missing"))
+        with self.assertRaises(ValueError):
+            bank(raw.replace(b"32.98</td>", b"99</td>", 1))
+
+    def test_independent_source_diagnostics(self):
+        from unittest.mock import patch
+        with patch(__name__+".fetch", side_effect=[b"{}", self.bank_fixture()]):
+            s = collect()
+        self.assertEqual(s["status"], "DATA UNAVAILABLE")
+        self.assertEqual(s["diagnostics"]["max"]["stage"], "parse")
+        self.assertEqual(s["diagnostics"]["bot"]["status"], "PARSED")
+        self.assertNotIn("premium_pct", s)
 
     def test_stale_and_future(self):
         t = datetime(2026,12,9,14,tzinfo=TZ)
