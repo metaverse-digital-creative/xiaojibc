@@ -149,6 +149,29 @@ def fetch(url):
     return raw
 
 
+BOT_HOME = "https://www.bot.com.tw/tw/personal-banking"
+
+
+def bank_home(raw):
+    """Official BOT personal banking page's USD quote panel only."""
+    import unicodedata
+    p = Rows()
+    p.feed(raw.decode("utf-8-sig"))
+    doc = unicodedata.normalize("NFKC", " ".join(p.document))
+    doc = re.sub(r"[\s\u200b\u200c\u200d\ufeff]+", "", doc)
+    panels = re.findall(r"美金USD現金買進[\d.]+現金賣出[\d.]+即期買進(\d+(?:\.\d+)?)即期賣出(\d+(?:\.\d+)?)", doc)
+    times = re.findall(r"掛牌時間[:：](\d{4})/(\d{2})/(\d{2})(\d{2}):(\d{2})(?::(\d{2}))?更新", doc)
+    pairs = {(positive(b), positive(s)) for b,s in panels}
+    stamps = {datetime(int(y),int(m),int(d),int(h),int(mi),int(sec or 0),tzinfo=TZ)
+              for y,m,d,h,mi,sec in times}
+    if len(pairs) != 1 or len(stamps) != 1:
+        raise ValueError("BOT home USD panel/time counts=" + str(len(pairs)) + "/" + str(len(stamps)))
+    buy, sell = next(iter(pairs))
+    if buy > sell:
+        raise ValueError("invalid BOT home spot spread")
+    return buy, sell, next(iter(stamps))
+
+
 def bank_shape(raw):
     """Bounded structural evidence only, no provider page body."""
     p = Rows()
@@ -170,7 +193,7 @@ def collect():
     hashes, diagnostics, parsed = {}, {}, {}
     attempts = []
     for name, urls, parser in (("max", (MAX,), ticker),
-                               ("bot", (BOT,)+BOT_ALTERNATES, bank)):
+                               ("bot", (BOT,BOT_HOME)+BOT_ALTERNATES, bank)):
         candidates = []
         for url in urls:
             stage = "fetch"
@@ -179,7 +202,7 @@ def collect():
                 raw = fetch(url)
                 detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
                 stage = "parse"
-                v = parser(raw)
+                v = (bank_home if url == BOT_HOME else parser)(raw)
                 detail.update(status="PARSED", source_time=v[-1].astimezone(TZ).isoformat())
                 candidates.append((v, detail))
                 # Prefer primary source if fresh; try alternates only when necessary.
@@ -298,6 +321,18 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bank(raw.replace(b"32.98</td>", b"99</td>", 1))
 
+    def test_bank_home(self):
+        raw = """<h2>金融市場查詢</h2><div>美金 <b>USD</b>
+        現金買進32.5 現金賣出33.5 即期買進32.98 即期賣出33.08
+        </div><div>港幣 HKD 現金買進4 現金賣出5 即期買進4.1 即期賣出4.2</div>
+        <span>掛牌時間：2026/12/09 13:59 更新</span>""".encode("utf-8")
+        self.assertEqual(bank_home(raw),(D("32.98"),D("33.08"),
+                         datetime(2026,12,9,13,59,tzinfo=TZ)))
+        with self.assertRaises(ValueError):
+            bank_home(raw.replace(b"USD",b"EUR"))
+        with self.assertRaises(ValueError):
+            bank_home(raw.replace(b"2026/12/09",b"missing"))
+
     def test_bank_timestamp_variants(self):
         raw = self.bank_fixture()
         for label in ("掛牌時間：", "牌價 最新 掛牌 時間 :", "牌價最新掛牌時間："):
@@ -309,7 +344,7 @@ class Tests(unittest.TestCase):
 
     def test_independent_source_diagnostics(self):
         from unittest.mock import patch
-        with patch(__name__+".fetch", side_effect=[b"{}"] + [self.bank_fixture()]*4):
+        with patch(__name__+".fetch", side_effect=[b"{}"] + [self.bank_fixture()]*5):
             s = collect()
         self.assertEqual(s["status"], "DATA UNAVAILABLE")
         self.assertEqual(s["diagnostics"]["max"]["stage"], "parse")
