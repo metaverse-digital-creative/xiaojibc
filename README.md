@@ -47,6 +47,19 @@ Independent historical knowledge preservation and reproducible investment resear
 
 ### 天下機緣
 
+#### 🇹🇼 九重機緣｜台灣
+
+![帥小吉・九重機緣 — Taiwan USDT/TWD premium snapshot](assets/premium-tw.svg)
+
+[原始指標快照 JSON](assets/premium-tw.json) · [Python 計算與測試](scripts/premium_dashboard.py) · [MAX 行情](https://max-api.maicoin.com/api/v2/tickers/usdttwd) · [台銀即期匯率](https://rate.bot.com.tw/xrt/quote/day/USD/spot/)
+
+> [!NOTE]
+> 靈石溢價 = (MAX USDT/TWD 最新成交價 ÷ 台銀美元即期買賣中間價 − 1) × 100%。
+> 九境門檻為研究假設，尚未經歷史回測校準，不是買賣訊號。
+> 預計每 30 分鐘更新一次；GitHub 排程及圖片快取可能延遲，請查看圖中檢查時間及 JSON 來源時間。
+> MAX 報價超過 15 分鐘、台銀報價超過 60 分鐘、來源時間差超過 60 分鐘或資料異常時，不顯示溢價與境界。此指標不含交易費與滑點。
+
+
 可能是凡間資金兌換靈石時出現的折價，也可能是放貸市場的利率變化、交易所的持幣獎勵，或市場大劫中浮現的長期機會。
 
 然而，看似機緣的事物，也可能是一場劫數。
