@@ -51,6 +51,23 @@ Independent historical knowledge preservation and reproducible investment resear
 
 ![帥小吉・九重機緣 — Taiwan USDT/TWD premium snapshot](assets/premium-tw.svg)
 
+#### 九重機緣・台灣版
+
+| USDT 溢價區間 | 境界 | 帥小吉曰 |
+|---|---|---|
+| ≤ −1.00% | 🟢 **天降機緣** | 道友！若有準備入場修仙的 TWD，快看看換成靈石的機會！ |
+| > −1.00% ～ < −0.50% | 🟢 **大機緣** | 靈石特賣，有緣者可補充修仙本金。 |
+| ≥ −0.50% ～ < −0.25% | 🟢 **小機緣** | 路遇靈石，積少成多。 |
+| ≥ −0.25% ～ < +0.10% | ⚪ **心如止水** | 平常心，繼續修行。 |
+| ≥ +0.10% ～ < +0.25% | ⚪ **微風吹拂** | 靈石微漲，不必心急。 |
+| ≥ +0.25% ～ < +0.50% | 🟡 **風起雲湧** | 天下資金開始流動。 |
+| ≥ +0.50% ～ < +1.00% | 🟠 **機緣初現** | 手握靈石，靜觀其變。 |
+| ≥ +1.00% ～ < +2.00% | 🟠 **機緣將至** | 世人爭搶靈石，留意市場異動。 |
+| ≥ +2.00% | 🔴 **亂世機緣** | 天地有異象，大機緣與大劫並存。 |
+
+> [!CAUTION]
+> 機緣語錄為世界觀敘事，非交易指令。負溢價不一定代表便宜，亦可能反映穩定幣脫鉤、流動性或交易所風險；須獨立驗證並考量實際換匯成本。
+
 [原始指標快照 JSON](assets/premium-tw.json) · [Python 計算與測試](scripts/premium_dashboard.py) · [MAX 行情](https://max-api.maicoin.com/api/v2/tickers/usdttwd) · [台銀即期匯率](https://rate.bot.com.tw/xrt/quote/day/USD/spot/)
 
 > [!NOTE]
