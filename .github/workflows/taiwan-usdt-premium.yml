@@ -1,0 +1,21 @@
+name: Taiwan USDT premium synthetic tests
+on:
+  push:
+    paths:
+      - 'research/taiwan_usdt_premium.py'
+      - '.github/workflows/taiwan-usdt-premium.yml'
+  pull_request:
+    paths:
+      - 'research/taiwan_usdt_premium.py'
+      - '.github/workflows/taiwan-usdt-premium.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python research/taiwan_usdt_premium.py --self-test
