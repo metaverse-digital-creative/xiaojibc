@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Taipei")
 MAX = "https://max-api.maicoin.com/api/v2/tickers/usdttwd"
-BOT = "https://rate.bot.com.tw/xrt/quote/day/USD/spot/"
+BOT = "https://rate.bot.com.tw/xrt?Lang=zh-TW"
+BOT_ALTERNATES = ("https://rate.bot.com.tw/xrt?mode=desktop", "https://rate.bot.com.tw/xrt/all/day?Lang=zh-TW", "https://rate.bot.com.tw/xrt?page=print")
 D = Decimal
 LIMIT = 2_000_000
 NAMES = ("天降機緣", "大機緣", "小機緣", "心如止水", "微風吹拂",
@@ -42,20 +43,23 @@ class Rows(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.rows, self.row, self.cell = [], None, None
+        self.attrs, self.document = {}, []
 
     def handle_starttag(self, tag, attrs):
         if tag == "tr":
             self.row = []
         elif tag == "td" and self.row is not None:
             self.cell = []
+            self.attrs = dict(attrs)
 
     def handle_data(self, data):
+        self.document.append(data)
         if self.cell is not None:
             self.cell.append(data)
 
     def handle_endtag(self, tag):
         if tag == "td" and self.cell is not None:
-            self.row.append(" ".join(" ".join(self.cell).split()))
+            self.row.append((self.attrs, " ".join(" ".join(self.cell).split())))
             self.cell = None
         elif tag == "tr" and self.row is not None:
             self.rows.append(self.row)
@@ -63,26 +67,50 @@ class Rows(HTMLParser):
 
 
 def bank(raw):
+    """Read explicitly labelled USD spot cells and BOT's own quote time.
+
+    Current quote page includes both business and non-business hours.
+    Never substitute cash rates, download time or the current clock.
+    """
     p = Rows()
     p.feed(raw.decode("utf-8-sig"))
-    quotes = {}
+    # Strip whitespace between label characters and normalize Unicode forms.
+    # Only explicit bank-labelled quote times are accepted, not arbitrary dates.
+    import unicodedata
+    doc = unicodedata.normalize("NFKC", " ".join(p.document))
+    doc = re.sub(r"[\s\u200b\u200c\u200d\ufeff]+", "", doc)
+    matches = re.findall(
+        r"(?:牌價最新)?掛牌時間[:：]?(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})(\d{1,2}):(\d{2})(?::(\d{2}))?",
+        doc)
+    times = {datetime(int(y), int(m), int(d), int(h), int(mi), int(sec or 0),
+                      tzinfo=TZ) for y,m,d,h,mi,sec in matches}
+    if len(times) != 1:
+        raise ValueError("BOT labelled quote timestamp count=" + str(len(times)))
+    t = next(iter(times))
+    pairs = set()
     for row in p.rows:
-        if not any(re.search(r"\bUSD\b", c) for c in row):
+        if not any(re.search(r"\bUSD\b", cell) for _, cell in row):
             continue
-        stamps = re.findall(r"\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}", " ".join(row))
-        if len(set(stamps)) != 1 or len(row) < 6:
-            raise ValueError("ambiguous bank quote")
-        if not all(re.fullmatch(r"\d+(?:\.\d+)?", c) for c in row[-4:]):
-            raise ValueError("unexpected bank columns")
-        stamp = datetime.strptime(stamps[0], "%Y/%m/%d %H:%M:%S").replace(tzinfo=TZ)
-        buy, sell = map(positive, row[-2:])
-        if buy > sell or (stamp in quotes and quotes[stamp] != (buy, sell)):
-            raise ValueError("invalid or conflicting bank quote")
-        quotes[stamp] = (buy, sell)
-    if not quotes:
-        raise ValueError("no timestamped USD bank quote")
-    t = max(quotes)
-    return *quotes[t], t
+        values = {"本行即期買入": set(), "本行即期賣出": set()}
+        for attrs, cell in row:
+            label = attrs.get("data-table")
+            if label not in values:
+                continue
+            if not re.fullmatch(r"\d+(?:\.\d+)?", cell):
+                raise ValueError("invalid labelled BOT spot rate")
+            values[label].add(positive(cell))
+        if not any(values.values()):
+            continue
+        if any(len(v) != 1 for v in values.values()):
+            raise ValueError("missing or conflicting BOT spot cells")
+        buy, sell = (next(iter(values[k])) for k in ("本行即期買入", "本行即期賣出"))
+        if buy > sell:
+            raise ValueError("invalid BOT spot spread")
+        pairs.add((buy, sell))
+    if len(pairs) != 1:
+        raise ValueError("missing or conflicting USD spot quote")
+    buy, sell = next(iter(pairs))
+    return buy, sell, t
 
 
 def realm(p):
@@ -121,32 +149,201 @@ def fetch(url):
     return raw
 
 
+BOT_HOME = "https://www.bot.com.tw/tw/personal-banking"
+
+
+def bank_home(raw):
+    """Official BOT personal banking page's USD quote panel only."""
+    import unicodedata
+    p = Rows()
+    p.feed(raw.decode("utf-8-sig"))
+    doc = unicodedata.normalize("NFKC", " ".join(p.document))
+    doc = re.sub(r"[\s\u200b\u200c\u200d\ufeff]+", "", doc)
+    panels = re.findall(r"美金USD現金買進[\d.]+現金賣出[\d.]+即期買進(\d+(?:\.\d+)?)即期賣出(\d+(?:\.\d+)?)", doc)
+    times = re.findall(r"掛牌時間[:：](\d{4})/(\d{2})/(\d{2})(\d{2}):(\d{2})(?::(\d{2}))?更新", doc)
+    pairs = {(positive(b), positive(s)) for b,s in panels}
+    stamps = {datetime(int(y),int(m),int(d),int(h),int(mi),int(sec or 0),tzinfo=TZ)
+              for y,m,d,h,mi,sec in times}
+    if len(pairs) != 1 or len(stamps) != 1:
+        raise ValueError("BOT home USD panel/time counts=" + str(len(pairs)) + "/" + str(len(stamps)))
+    buy, sell = next(iter(pairs))
+    if buy > sell:
+        raise ValueError("invalid BOT home spot spread")
+    return buy, sell, next(iter(stamps))
+
+
+MIRROR = "https://raw.githubusercontent.com/haotool/app/data/public/rates/latest.json"
+
+
+def mirror_quote(raw):
+    """Third-party BOT CSV mirror; timestamp is mirror change-detection time."""
+    r = json.loads(raw)
+    if (r.get("base") != "TWD" or r.get("source") != "Taiwan Bank (臺灣銀行牌告匯率)"
+            or r.get("sourceUrl") != "https://rate.bot.com.tw/xrt"):
+        raise ValueError("unexpected mirror source or base")
+    t = datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        raise ValueError("mirror timestamp missing timezone")
+    stamp = " ".join(r["updateTime"].split())
+    update = datetime.strptime(stamp, "%Y/%m/%d %H:%M:%S").replace(tzinfo=TZ)
+    if abs(t-update) > timedelta(seconds=1):
+        raise ValueError("mirror timestamp mismatch")
+    spot = r["details"]["USD"]["spot"]
+    buy, sell = positive(spot["buy"]), positive(spot["sell"])
+    if buy > sell:
+        raise ValueError("invalid mirror spread")
+    return buy, sell, t
+
+
+def indicative(max_quote, mirror, now):
+    price, mt = max_quote
+    buy, sell, rt = mirror
+    if not (timedelta(0) <= now-mt <= timedelta(minutes=15)
+            and timedelta(0) <= now-rt <= timedelta(hours=1)
+            and abs(mt-rt) <= timedelta(hours=1)):
+        return None
+    mid = (buy+sell)/2
+    return {"reference_mid": str(mid), "buy": str(buy), "sell": str(sell),
+            "premium_pct": str((price/mid-1)*100),
+            "mirror_changed_at": rt.astimezone(TZ).isoformat(),
+            "timestamp_kind": "mirror detection time, not official USD quote time",
+            "source": MIRROR}
+
+
+def bank_shape(raw):
+    """Bounded structural evidence only, no provider page body."""
+    p = Rows()
+    p.feed(raw.decode("utf-8-sig", errors="replace"))
+    doc = " ".join(p.document)
+    lower = doc.lower()
+    denial_markers = ("access denied", "request rejected", "request blocked", "forbidden", "reference #", "support id", "拒絕存取", "拒絕訪問")
+    return {
+        "response_kind": "possible access denial" if any(x in lower for x in denial_markers) else "no classified denial marker",
+        "bytes": len(raw),
+        "usd_rows": sum(any(re.search(r"\bUSD\b", text) for _,text in row)
+                        for row in p.rows),
+        "spot_labels": sorted({attrs.get("data-table", "") for row in p.rows
+                               for attrs,_ in row if "即期" in attrs.get("data-table", "")})[:8],
+        "quote_label_present": "掛牌" in doc,
+        "date_time_candidates": len(re.findall(
+            r"\d{4}[/\-]\d{1,2}[/\-]\d{1,2}\s+\d{1,2}:\d{2}", doc)),
+    }
+
+
 def collect():
-    hashes = {}
-    try:
-        m = fetch(MAX)
-        hashes["max_sha256"] = hashlib.sha256(m).hexdigest()
-        b = fetch(BOT)
-        hashes["bot_sha256"] = hashlib.sha256(b).hexdigest()
-        s = snapshot(ticker(m), bank(b), datetime.now(timezone.utc))
-    except Exception as e:
-        s = dict(status="DATA UNAVAILABLE", reason=type(e).__name__,
-                 observed_at=datetime.now(TZ).isoformat(), sources={"max": MAX, "bot": BOT})
+    hashes, diagnostics, parsed = {}, {}, {}
+    attempts = []
+    for name, urls, parser in (("max", (MAX,), ticker),
+                               ("bot", (BOT,BOT_HOME)+BOT_ALTERNATES, bank)):
+        candidates = []
+        for url in urls:
+            stage = "fetch"
+            detail = {"url": url}
+            try:
+                raw = fetch(url)
+                detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                stage = "parse"
+                v = (bank_home if url == BOT_HOME else parser)(raw)
+                detail.update(status="PARSED", source_time=v[-1].astimezone(TZ).isoformat())
+                candidates.append((v, detail))
+                # Prefer primary source if fresh; try alternates only when necessary.
+                age = datetime.now(timezone.utc)-v[-1]
+                if timedelta(0) <= age <= timedelta(minutes=15 if name=="max" else 60):
+                    attempts.append({"source": name, **detail})
+                    break
+            except Exception as e:
+                reason = str(e) if type(e) is ValueError else type(e).__name__
+                detail.update(status="ERROR", stage=stage, reason=reason[:160])
+                if name == "bot" and stage == "parse":
+                    detail["shape"] = bank_shape(raw)
+            attempts.append({"source": name, **detail})
+        if candidates:
+            # Reject future timestamps when choosing among candidates; snapshot still
+            # applies the strict existing age/skew checks.
+            now = datetime.now(timezone.utc)
+            eligible = [(v,d) for v,d in candidates if v[-1] <= now]
+            v, detail = max(eligible or candidates, key=lambda x:x[0][-1])
+            parsed[name] = v
+            hashes[name+"_sha256"] = detail["sha256"]
+            diagnostics[name] = detail
+        else:
+            diagnostics[name] = next(x for x in reversed(attempts) if x["source"] == name)
+    now = datetime.now(timezone.utc)
+    if len(parsed) == 2:
+        s = snapshot(parsed["max"], parsed["bot"], now)
+        s["sources"] = {name: diagnostics[name]["url"] for name in ("max","bot")}
+    else:
+        s = dict(status="DATA UNAVAILABLE", reason="source fetch/parse failed",
+                 observed_at=now.astimezone(TZ).isoformat(), sources={"max": MAX, "bot": BOT})
+    # Independently verified quotes remain visible even if the premium cannot
+    # be computed. Freshness applies independently, never implies valid premium.
+    quotes = {}
+    for name, v in parsed.items():
+        age = (now-v[-1]).total_seconds()
+        fresh = 0 <= age <= (900 if name == "max" else 3600)
+        q = {"source_time": v[-1].astimezone(TZ).isoformat(),
+             "age_seconds": round(age, 3), "fresh": fresh}
+        if fresh:
+            if name == "max":
+                q["last"] = str(v[0])
+            else:
+                q.update(buy=str(v[0]), sell=str(v[1]), mid=str((v[0]+v[1])/2))
+        quotes[name] = q
+    s["source_quotes"] = quotes
+    if s["status"] != "FRESH" and "max" in parsed:
+        detail = {"url": MIRROR, "source": "bot_mirror", "stage": "fetch"}
+        try:
+            raw = fetch(MIRROR)
+            detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), stage="parse")
+            mq = mirror_quote(raw)
+            detail.update(status="PARSED", mirror_changed_at=mq[-1].astimezone(TZ).isoformat())
+            reference = indicative(parsed["max"], mq, datetime.now(timezone.utc))
+            if reference is not None:
+                s["status"] = "INDICATIVE"
+                s["reason"] = "official BOT quote unavailable or stale; mirror estimate only"
+                s["indicative"] = reference
+                s["sources"]["bot_mirror"] = MIRROR
+            else:
+                detail["status"] = "STALE"
+        except Exception as e:
+            detail.update(status="ERROR", reason=type(e).__name__)
+        attempts.append(detail)
+        diagnostics["bot_mirror"] = detail
     s["response_hashes"] = hashes
+    s["diagnostics"] = diagnostics
+    s["attempts"] = attempts
     return s
 
 
 def render(s):
     fresh = s["status"] == "FRESH"
-    value = format(D(s["premium_pct"]), "+.4f") + "%" if fresh else "—"
-    title = s["realm_name"] if fresh else "等待可信機緣"
+    estimate = s.get("indicative") if s["status"] == "INDICATIVE" else None
+    value = format(D(s["premium_pct"]), "+.4f") + "%" if fresh else (
+        "~" + format(D(estimate["premium_pct"]), "+.4f") + "%" if estimate else "—")
+    title = s["realm_name"] if fresh else (
+        "參考溢價・第三方台銀轉載（非正式境界）" if estimate else "溢價尚無有效基準｜等待可信機緣")
     selected = s["realm_id"] if fresh else 0
     color = COLORS[selected-1] if selected else "#94a3b8"
     stamp = s.get("observed_at", "尚未執行")
-    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else "MAX: not verified / unavailable"
-    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else "BOT: not verified / unavailable"
+    def source_status(name):
+        d = s.get("diagnostics", {}).get(name, {})
+        if d.get("status") == "PARSED":
+            return name.upper() + ": parsed; " + d["source_time"][:16] + " (UTC+8)"
+        return name.upper() + ": " + d.get("stage", "not verified") + " / " + d.get("status", "unavailable")
+    quotes = s.get("source_quotes", {})
+    mq, bq = quotes.get("max", {}), quotes.get("bot", {})
+    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else (
+        "MAX USDT/TWD: " + mq["last"] + " @ " + mq["source_time"][11:19]
+        if mq.get("fresh") and "last" in mq else source_status("max"))
+    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else (
+        "BOT USD/TWD midpoint: " + bq["mid"] + " @ " + bq["source_time"][11:19]
+        if bq.get("fresh") and "mid" in bq else source_status("bot"))
+    if estimate:
+        bot_text = "BOT mirror midpoint: " + estimate["reference_mid"] + " (HaoRate)"
     times = ("MAX " + s["max_at"][11:19] + " / BOT " + s["bot_at"][11:19] + " (UTC+8)"
              if "max_at" in s and "bot_at" in s else "Source timestamps unavailable")
+    if estimate:
+        times = "Mirror change detected: " + estimate["mirror_changed_at"][:16] + " (UTC+8)"
     bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
     marker = f'<path d="M{50+(selected-1)*60} 124 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="290" viewBox="0 0 600 290" role="img">
@@ -181,12 +378,94 @@ class Tests(unittest.TestCase):
     def test_parsers_and_premium(self):
         t = datetime(2026,12,9,14,tzinfo=TZ)
         m = ticker(json.dumps(dict(at=int(t.timestamp()),last="33.06")))
-        b = bank(b"<table><tr><td>2026/12/09 13:59:00</td><td>USD</td><td>32.5</td><td>33.5</td><td>32.98</td><td>33.08</td></tr></table>")
+        b = bank(self.bank_fixture())
         s = snapshot(m,b,t)
         self.assertEqual(s["status"],"FRESH")
         self.assertEqual(s["realm_id"],4)
         self.assertAlmostEqual(float(s["premium_pct"]),.0908265)
         self.assertIn("+0.0908%",render(s))
+
+    @staticmethod
+    def bank_fixture():
+        # Synthetic fixture of the published quote page layout, not live prices.
+        return """<span>牌價最新掛牌時間：</span><span>2026/12/09 13:59</span>
+        <table><tr><td>美金 (USD) 美金 (USD)</td>
+        <td data-table="本行現金買入">32.5</td>
+        <td data-table="本行現金賣出">33.5</td>
+        <td data-table="本行即期買入">32.98</td>
+        <td data-table="本行即期賣出">33.08</td>
+        <td>查詢</td><td>查詢</td><td>32.5</td><td>33.5</td>
+        <td>32.98</td><td>33.08</td></tr></table>""".encode("utf-8")
+
+    def test_bank_label_and_timestamp(self):
+        buy, sell, t = bank(self.bank_fixture())
+        self.assertEqual((buy, sell), (D("32.98"), D("33.08")))
+        self.assertEqual(t, datetime(2026,12,9,13,59,tzinfo=TZ))
+        raw = self.bank_fixture()
+        with self.assertRaises(ValueError):
+            bank(raw.replace("本行即期買入".encode(), b"unknown"))
+        with self.assertRaises(ValueError):
+            bank(raw.replace(b"2026/12/09 13:59", b"missing"))
+        with self.assertRaises(ValueError):
+            bank(raw.replace(b"32.98</td>", b"99</td>", 1))
+
+    def test_mirror_estimate_is_not_official(self):
+        now = datetime(2026,12,9,14,tzinfo=TZ)
+        raw = json.dumps({"timestamp":now.astimezone(timezone.utc).isoformat(),
+                          "updateTime":"2026/12/09 14:00:00",
+                          "source":"Taiwan Bank (臺灣銀行牌告匯率)",
+                          "sourceUrl":"https://rate.bot.com.tw/xrt","base":"TWD",
+                          "details":{"USD":{"spot":{"buy":32.98,"sell":33.08}}}})
+        q = mirror_quote(raw)
+        i = indicative((D("33.06"),now),q,now)
+        self.assertAlmostEqual(float(i["premium_pct"]),.0908265)
+        self.assertIsNone(indicative((D("33.06"),now),q,now+timedelta(hours=2)))
+        self.assertNotIn("realm_id",i)
+        self.assertIn("~+0.0908%",render(dict(status="INDICATIVE",indicative=i)))
+        with self.assertRaises(ValueError):
+            mirror_quote(raw.replace("14:00:00","13:00:00",1))
+
+    def test_partial_max_display(self):
+        from unittest.mock import patch
+        now = datetime.now(timezone.utc)
+        raw = json.dumps({"at": int(now.timestamp()), "last": "33.06"}).encode()
+        with patch(__name__+".fetch", side_effect=[raw]+[b"<html>Access denied</html>"]*5+[b"{}"]):
+            s = collect()
+        self.assertEqual(s["status"], "DATA UNAVAILABLE")
+        self.assertEqual(s["source_quotes"]["max"]["last"], "33.06")
+        self.assertNotIn("premium_pct", s)
+        self.assertIn("MAX USDT/TWD: 33.06", render(s))
+        self.assertIn("possible access denial", s["diagnostics"]["bot"]["shape"]["response_kind"])
+
+    def test_bank_home(self):
+        raw = """<h2>金融市場查詢</h2><div>美金 <b>USD</b>
+        現金買進32.5 現金賣出33.5 即期買進32.98 即期賣出33.08
+        </div><div>港幣 HKD 現金買進4 現金賣出5 即期買進4.1 即期賣出4.2</div>
+        <span>掛牌時間：2026/12/09 13:59 更新</span>""".encode("utf-8")
+        self.assertEqual(bank_home(raw),(D("32.98"),D("33.08"),
+                         datetime(2026,12,9,13,59,tzinfo=TZ)))
+        with self.assertRaises(ValueError):
+            bank_home(raw.replace(b"USD",b"EUR"))
+        with self.assertRaises(ValueError):
+            bank_home(raw.replace(b"2026/12/09",b"missing"))
+
+    def test_bank_timestamp_variants(self):
+        raw = self.bank_fixture()
+        for label in ("掛牌時間：", "牌價 最新 掛牌 時間 :", "牌價最新掛牌時間："):
+            variant = raw.replace("牌價最新掛牌時間：".encode(), label.encode())
+            self.assertEqual(bank(variant)[-1], datetime(2026,12,9,13,59,tzinfo=TZ))
+        conflict = raw + "掛牌時間：2026/12/09 14:01".encode()
+        with self.assertRaises(ValueError):
+            bank(conflict)
+
+    def test_independent_source_diagnostics(self):
+        from unittest.mock import patch
+        with patch(__name__+".fetch", side_effect=[b"{}"] + [self.bank_fixture()]*5):
+            s = collect()
+        self.assertEqual(s["status"], "DATA UNAVAILABLE")
+        self.assertEqual(s["diagnostics"]["max"]["stage"], "parse")
+        self.assertEqual(s["diagnostics"]["bot"]["status"], "PARSED")
+        self.assertNotIn("premium_pct", s)
 
     def test_stale_and_future(self):
         t = datetime(2026,12,9,14,tzinfo=TZ)

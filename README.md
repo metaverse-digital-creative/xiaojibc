@@ -104,7 +104,7 @@ flowchart TD
 > [!CAUTION]
 > 機緣語錄為世界觀敘事，非交易指令。負溢價不一定代表便宜，亦可能反映穩定幣脫鉤、流動性或交易所風險；須獨立驗證並考量實際換匯成本。
 
-[原始指標快照 JSON](assets/premium-tw.json) · [Python 計算與測試](scripts/premium_dashboard.py) · [MAX 行情](https://max-api.maicoin.com/api/v2/tickers/usdttwd) · [台銀即期匯率](https://rate.bot.com.tw/xrt/quote/day/USD/spot/)
+[原始指標快照 JSON](assets/premium-tw.json) · [Python 計算與測試](scripts/premium_dashboard.py) · [MAX 行情](https://max-api.maicoin.com/api/v2/tickers/usdttwd) · [台銀即期匯率](https://rate.bot.com.tw/xrt?Lang=zh-TW)
 
 <details>
 <summary><strong>數據方法、更新與驗證規則</strong></summary>
@@ -117,7 +117,8 @@ flowchart TD
 | 台銀報價時效 | 60 分鐘內 |
 | 來源時間差 | 不超過 60 分鐘 |
 | 排程 | 每 30 分鐘；GitHub 排程及快取可能延遲 |
-| 資料異常或過期 | 隱藏溢價與境界 |
+| 資料異常或過期 | 保留獨立驗證的 MAX 價格；隱藏正式溢價與境界；JSON 提供各來源診斷 |
+| 台銀備援 | [HaoRate 台銀轉載](https://app.haotool.org/ratewise/open-data/)；轉載變動時間在 60 分鐘內且 MAX 時效合格時，僅顯示 `INDICATIVE` 參考溢價，不標示正式境界 |
 | 時間核對 | SVG 檢查時間及 JSON 來源時間 |
 | 成本 | 不含交易費與滑點 |
 
