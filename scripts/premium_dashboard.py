@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("Asia/Taipei")
 MAX = "https://max-api.maicoin.com/api/v2/tickers/usdttwd"
 BOT = "https://rate.bot.com.tw/xrt?Lang=zh-TW"
+BOT_ALTERNATES = ("https://rate.bot.com.tw/xrt?mode=desktop", "https://rate.bot.com.tw/xrt/all/day?Lang=zh-TW", "https://rate.bot.com.tw/xrt?page=print")
 D = Decimal
 LIMIT = 2_000_000
 NAMES = ("天降機緣", "大機緣", "小機緣", "心如止水", "微風吹拂",
@@ -73,14 +74,19 @@ def bank(raw):
     """
     p = Rows()
     p.feed(raw.decode("utf-8-sig"))
-    stamps = set(re.findall(
-        r"牌價最新掛牌時間\s*[:：]\s*(\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}(?::\d{2})?)",
-        " ".join(p.document)))
-    if len(stamps) != 1:
-        raise ValueError("missing or ambiguous BOT page quote timestamp")
-    stamp = next(iter(stamps))
-    fmt = "%Y/%m/%d %H:%M:%S" if stamp.count(":") == 2 else "%Y/%m/%d %H:%M"
-    t = datetime.strptime(stamp, fmt).replace(tzinfo=TZ)
+    # Strip whitespace between label characters and normalize Unicode forms.
+    # Only explicit bank-labelled quote times are accepted, not arbitrary dates.
+    import unicodedata
+    doc = unicodedata.normalize("NFKC", " ".join(p.document))
+    doc = re.sub(r"[\s\u200b\u200c\u200d\ufeff]+", "", doc)
+    matches = re.findall(
+        r"(?:牌價最新)?掛牌時間[:：]?(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})(\d{1,2}):(\d{2})(?::(\d{2}))?",
+        doc)
+    times = {datetime(int(y), int(m), int(d), int(h), int(mi), int(sec or 0),
+                      tzinfo=TZ) for y,m,d,h,mi,sec in matches}
+    if len(times) != 1:
+        raise ValueError("BOT labelled quote timestamp count=" + str(len(times)))
+    t = next(iter(times))
     pairs = set()
     for row in p.rows:
         if not any(re.search(r"\bUSD\b", cell) for _, cell in row):
@@ -143,32 +149,71 @@ def fetch(url):
     return raw
 
 
+def bank_shape(raw):
+    """Bounded structural evidence only, no provider page body."""
+    p = Rows()
+    p.feed(raw.decode("utf-8-sig", errors="replace"))
+    doc = " ".join(p.document)
+    return {
+        "bytes": len(raw),
+        "usd_rows": sum(any(re.search(r"\bUSD\b", text) for _,text in row)
+                        for row in p.rows),
+        "spot_labels": sorted({attrs.get("data-table", "") for row in p.rows
+                               for attrs,_ in row if "即期" in attrs.get("data-table", "")})[:8],
+        "quote_label_present": "掛牌" in doc,
+        "date_time_candidates": len(re.findall(
+            r"\d{4}[/\-]\d{1,2}[/\-]\d{1,2}\s+\d{1,2}:\d{2}", doc)),
+    }
+
+
 def collect():
-    hashes = {}
-    diagnostics = {}
-    parsed = {}
-    for name, url, parser in (("max", MAX, ticker), ("bot", BOT, bank)):
-        stage = "fetch"
-        try:
-            raw = fetch(url)
-            hashes[name+"_sha256"] = hashlib.sha256(raw).hexdigest()
-            stage = "parse"
-            parsed[name] = parser(raw)
-            diagnostics[name] = {"status": "PARSED", "bytes": len(raw),
-                                 "source_time": parsed[name][-1].astimezone(TZ).isoformat()}
-        except Exception as e:
-            # Do not log remote content or credentials; parser messages are static.
-            reason = str(e) if type(e) is ValueError else type(e).__name__
-            diagnostics[name] = {"status": "ERROR", "stage": stage,
-                                 "reason": reason[:160]}
+    hashes, diagnostics, parsed = {}, {}, {}
+    attempts = []
+    for name, urls, parser in (("max", (MAX,), ticker),
+                               ("bot", (BOT,)+BOT_ALTERNATES, bank)):
+        candidates = []
+        for url in urls:
+            stage = "fetch"
+            detail = {"url": url}
+            try:
+                raw = fetch(url)
+                detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                stage = "parse"
+                v = parser(raw)
+                detail.update(status="PARSED", source_time=v[-1].astimezone(TZ).isoformat())
+                candidates.append((v, detail))
+                # Prefer primary source if fresh; try alternates only when necessary.
+                age = datetime.now(timezone.utc)-v[-1]
+                if timedelta(0) <= age <= timedelta(minutes=15 if name=="max" else 60):
+                    attempts.append({"source": name, **detail})
+                    break
+            except Exception as e:
+                reason = str(e) if type(e) is ValueError else type(e).__name__
+                detail.update(status="ERROR", stage=stage, reason=reason[:160])
+                if name == "bot" and stage == "parse":
+                    detail["shape"] = bank_shape(raw)
+            attempts.append({"source": name, **detail})
+        if candidates:
+            # Reject future timestamps when choosing among candidates; snapshot still
+            # applies the strict existing age/skew checks.
+            now = datetime.now(timezone.utc)
+            eligible = [(v,d) for v,d in candidates if v[-1] <= now]
+            v, detail = max(eligible or candidates, key=lambda x:x[0][-1])
+            parsed[name] = v
+            hashes[name+"_sha256"] = detail["sha256"]
+            diagnostics[name] = detail
+        else:
+            diagnostics[name] = next(x for x in reversed(attempts) if x["source"] == name)
     now = datetime.now(timezone.utc)
     if len(parsed) == 2:
         s = snapshot(parsed["max"], parsed["bot"], now)
+        s["sources"] = {name: diagnostics[name]["url"] for name in ("max","bot")}
     else:
         s = dict(status="DATA UNAVAILABLE", reason="source fetch/parse failed",
                  observed_at=now.astimezone(TZ).isoformat(), sources={"max": MAX, "bot": BOT})
     s["response_hashes"] = hashes
     s["diagnostics"] = diagnostics
+    s["attempts"] = attempts
     return s
 
 
@@ -253,9 +298,18 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bank(raw.replace(b"32.98</td>", b"99</td>", 1))
 
+    def test_bank_timestamp_variants(self):
+        raw = self.bank_fixture()
+        for label in ("掛牌時間：", "牌價 最新 掛牌 時間 :", "牌價最新掛牌時間："):
+            variant = raw.replace("牌價最新掛牌時間：".encode(), label.encode())
+            self.assertEqual(bank(variant)[-1], datetime(2026,12,9,13,59,tzinfo=TZ))
+        conflict = raw + "掛牌時間：2026/12/09 14:01".encode()
+        with self.assertRaises(ValueError):
+            bank(conflict)
+
     def test_independent_source_diagnostics(self):
         from unittest.mock import patch
-        with patch(__name__+".fetch", side_effect=[b"{}", self.bank_fixture()]):
+        with patch(__name__+".fetch", side_effect=[b"{}"] + [self.bank_fixture()]*4):
             s = collect()
         self.assertEqual(s["status"], "DATA UNAVAILABLE")
         self.assertEqual(s["diagnostics"]["max"]["stage"], "parse")
