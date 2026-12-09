@@ -1,0 +1,55 @@
+name: Taiwan premium dashboard
+on:
+  pull_request:
+    paths:
+      - 'scripts/premium_dashboard.py'
+      - 'assets/premium-tw.*'
+      - '.github/workflows/premium-dashboard.yml'
+      - 'README.md'
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/premium_dashboard.py --self-test
+      - run: python scripts/premium_dashboard.py --out /tmp/premium-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taiwan-premium-preview
+          path: /tmp/premium-preview/
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    concurrency:
+      group: premium-dashboard-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: taiwan-premium-preview
+          path: assets/
+      - name: Commit verified or explicitly unavailable snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/premium-tw.svg assets/premium-tw.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "data: refresh Taiwan premium dashboard"
+          git push origin HEAD:main
