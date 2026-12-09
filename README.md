@@ -7,8 +7,6 @@
 >
 > Stories can be entertaining, but the data must be truthful.
 
-Independent historical knowledge preservation and reproducible investment research.
-
 ## 帥小吉・修仙世界觀
 
 > [!NOTE]
@@ -16,78 +14,17 @@ Independent historical knowledge preservation and reproducible investment resear
 
 每一位走入加密市場的人，都是尋找機緣的修仙者。不求一夜飛升，但求長期累積修為。
 
-### 凡間與修仙界
-
-```mermaid
-flowchart TD
-    TW["台灣：第一個凡間"] --> TWD["凡間資金 TWD"]
-    TWD --> XPI["九重機緣：觀察換匯成本"]
-    XPI --> USDT["靈石儲備 USDT / USDC"]
-    USDT --> Y["養兵：靈石生息"]
-    USDT --> O["尋緣：等待與驗證機會"]
-    USDT --> D["修行：日常定投 DCA"]
-    Y --> G["修為累積目標"]
-    O --> G
-    D --> G
-    TW -.-> M["驗證台灣研究方法"]
-    M -.-> W["其他市場：當地法幣、交易所、匯率、歷史數據"]
-```
-
-<sub>世界觀流程示意，並非交易指令或收益保證。</sub>
-
-### 修仙之道
-
-| 修仙之道 | 修行內容 |
-|---|---|
-| **養兵** | 累積靈石；研究放貸與理財收益 |
-| **觀勢** | 市場週期、資金流動、溢價與風險 |
-| **尋緣** | 尋找經得起數據驗證的機會 |
-| **修行** | 持續定投，重視長期紀律 |
-| **渡劫** | 理解市場危機、資產風險與人性弱點 |
-| **悟道** | 從歷史、數據、經驗與失敗中學習 |
-
-### 修仙名詞
-
 | 修仙世界 | 現實世界 |
 |---|---|
-| 凡間資金 | 各國法定貨幣 |
-| 靈石 | USDT、USDC 等穩定幣 |
-| 靈石生息 | 放貸、Earn |
-| 日常修行 | 定期定額投資（DCA） |
-| 本命法寶 | 長期持有的核心資產 |
-| 生財法寶 | 具有額外收益或實用價值的資產 |
-| 修仙損耗 | 手續費、滑點及資金成本 |
-| 洞府 | 錢包與資產保管 |
-| 機緣 | 可研究、可驗證的市場機會 |
-| 天地大劫 | 市場崩跌與金融危機 |
+| 凡間資金 | 新台幣（TWD），台灣版 |
+| 靈石 | 穩定幣（USDT、USDC） |
 | 修為 | 長期累積的資產與知識 |
-| 天地法則 | 數學、統計、經濟與市場規律 |
 
-### 天下機緣
+## 🇹🇼 九重機緣・台灣版
 
-#### 九重機緣的世界觀
+以台銀美元即期買賣中間價為基準，觀察新台幣換取 USDT 的市場價格差異。負值代表相對折價，正值代表相對溢價。
 
-```mermaid
-flowchart TD
-    S["靈石為觀測中心"] --> A["已有靈石：觀察市場"]
-    S --> B["準備入場的凡間資金：研究換匯成本"]
-    A --> P["USDT 溢價"]
-    B --> P
-    P --> L["負溢價境界：研究換匯成本"]
-    P --> N["接近平價境界：日常修行"]
-    P --> H["正溢價升高：觀察需求與風險"]
-```
-
-| 天下機緣 | 研究方向 |
-|---|---|
-| 換匯折價 | 靈石換匯成本 |
-| 放貸利率 | 靈石生息 |
-| 持幣獎勵 | 生財法寶相關收益 |
-| 市場大劫 | 長期機會與風險 |
-
-#### 🇹🇼 九重機緣・台灣版
-
-![帥小吉・九重機緣 — Taiwan USDT/TWD premium snapshot](assets/premium-tw.svg)
+![帥小吉・九重機緣｜台灣溢價與資料時間](assets/premium-tw.svg)
 
 | 九重機緣・境界與語錄 |
 |---|
@@ -104,33 +41,70 @@ flowchart TD
 > [!CAUTION]
 > 機緣語錄為世界觀敘事，非交易指令。負溢價不一定代表便宜，亦可能反映穩定幣脫鉤、流動性或交易所風險；須獨立驗證並考量實際換匯成本。
 
-[原始指標快照 JSON](assets/premium-tw.json) · [Python 計算與測試](scripts/premium_dashboard.py) · [MAX 行情](https://max-api.maicoin.com/api/v2/tickers/usdttwd) · [台銀即期匯率](https://rate.bot.com.tw/xrt?Lang=zh-TW)
+> [!NOTE]
+> 九境門檻為尚未經歷史回測校準的研究分類，不能預測市場轉折或保證獲利。參考與備援溢價不判定正式境界。
+
+[查看完整數據](assets/premium-tw.json) · [備援快照](assets/premium-tw-fallback.json) · [MAX 行情](https://max-api.maicoin.com/api/v2/tickers/usdttwd) · [台銀牌告](https://rate.bot.com.tw/xrt?Lang=zh-TW)
+
+## 修仙之路
+
+```mermaid
+flowchart TD
+    TWD["凡間資金 TWD"] --> XPI["觀察換取靈石的成本"]
+    XPI --> USDT["靈石儲備 USDT / USDC"]
+    USDT --> Y["養兵：靈石生息"]
+    USDT --> O["尋緣：等待與驗證機會"]
+    USDT --> D["修行：日常定投"]
+    Y --> G["長期修為"]
+    O --> G
+    D --> G
+```
+
+<sub>世界觀流程示意，並非交易指令或收益保證。</sub>
+
+### 修仙之道
+
+| 修仙之道 | 修行內容 |
+|---|---|
+| **養兵** | 累積靈石；研究放貸與理財收益 |
+| **觀勢** | 市場週期、資金流動、溢價與風險 |
+| **尋緣** | 尋找經得起數據驗證的機會 |
+| **修行** | 持續定投，重視長期紀律 |
+| **渡劫** | 理解市場危機、資產風險與人性弱點 |
+| **悟道** | 從歷史、數據、經驗與失敗中學習 |
+
+### 天下機緣
+
+| 天下機緣 | 研究方向 |
+|---|---|
+| 換匯折價 | 靈石換匯成本 |
+| 放貸利率 | 靈石生息 |
+| 持幣獎勵 | 生財法寶相關收益 |
+| 市場大劫 | 長期機會與風險 |
+
+先驗證台灣市場的研究方法，再依各地法幣、交易所、匯率來源及歷史數據拓展其他市場。
 
 <details>
-<summary><strong>數據方法、更新與驗證規則</strong></summary>
+<summary><strong>修仙名詞・完整對照表</strong></summary>
 
-**靈石溢價 (%) = (MAX USDT/TWD 最新成交價 ÷ 台銀美元即期買賣中間價 − 1) × 100**
-
-| 驗證項目 | 規則 |
+| 修仙世界 | 現實世界 |
 |---|---|
-| MAX 報價時效 | 15 分鐘內 |
-| 台銀報價時效 | 60 分鐘內 |
-| 來源時間差 | 不超過 60 分鐘 |
-| 排程 | 每 30 分鐘；GitHub 排程及快取可能延遲 |
-| 資料異常或過期 | 保留獨立驗證的 MAX 價格；隱藏正式溢價與境界；JSON 提供各來源診斷 |
-| 台銀備援 | [HaoRate 台銀轉載](https://app.haotool.org/ratewise/open-data/)；轉載變動時間在 60 分鐘內且 MAX 時效合格時，僅顯示 `INDICATIVE` 參考溢價，不標示正式境界 |
-| 本地備援 | [Fallback JSON](assets/premium-tw-fallback.json)：保存最後一組完整有效快照，保留來源時間與 SHA-256；新資料有效才更新 |
-| FALLBACK | 使用仍符合原有時效的備援快照；僅顯示參考溢價，不判定境界 |
-| LAST KNOWN | 備援過期；只顯示歷史報價與原始時間，不顯示溢價 |
-| 時間核對 | SVG 檢查時間及 JSON 來源時間；備援不得重設來源時間 |
-| 成本 | 不含交易費與滑點 |
+| 凡間資金 | 各國法定貨幣 |
+| 靈石 | USDT、USDC 等穩定幣 |
+| 靈石生息 | 放貸、Earn |
+| 日常修行 | 定期定額投資（DCA） |
+| 本命法寶 | 長期持有的核心資產 |
+| 生財法寶 | 具有額外收益或實用價值的資產 |
+| 修仙損耗 | 手續費、滑點及資金成本 |
+| 洞府 | 錢包與資產保管 |
+| 機緣 | 可研究、可驗證的市場機會 |
+| 天地大劫 | 市場崩跌與金融危機 |
+| 修為 | 長期累積的資產與知識 |
+| 天地法則 | 數學、統計、經濟與市場規律 |
 
 </details>
 
-> [!NOTE]
-> 九境門檻為研究假設，尚未經歷史回測校準；不能預測市場轉折或保證獲利。
-
-### 帥小吉的信念
+## 帥小吉的信念
 
 ```mermaid
 flowchart LR
@@ -155,4 +129,34 @@ flowchart LR
 >
 > 平日勤修行，時間長修為。
 
-Project governance and publication scope are subject to review. Historical material remains subject to its original rights. No investment transactions are authorized.
+## 數據與研究
+
+[Python 計算與測試](scripts/premium_dashboard.py) · [自動更新紀錄](https://github.com/metaverse-digital-creative/xiaojibc/actions)
+
+<details>
+<summary><strong>計算方式、資料狀態與更新規則</strong></summary>
+
+**靈石溢價 (%) = (MAX USDT/TWD 最新成交價 ÷ 台銀美元即期買賣中間價 − 1) × 100**
+
+| 驗證項目 | 規則 |
+|---|---|
+| MAX 報價時效 | 15 分鐘內 |
+| 台銀報價時效 | 60 分鐘內 |
+| 來源時間差 | 不超過 60 分鐘 |
+| 排程 | 每 30 分鐘；GitHub 排程及快取可能延遲 |
+| 資料異常或過期 | 保留獨立驗證的 MAX 價格；隱藏正式溢價與境界；JSON 提供各來源診斷 |
+| 參考數據（INDICATIVE） | [HaoRate 台銀轉載](https://app.haotool.org/ratewise/open-data/)；轉載偵測到匯率變動的時間在 60 分鐘內且 MAX 時效合格時，僅顯示參考溢價，不判定境界。該時間不是台銀原始掛牌時間 |
+| 本地備援 | [Fallback JSON](assets/premium-tw-fallback.json)：保存最後一組完整有效快照，保留來源時間與 SHA-256；新資料有效才更新 |
+| 備援數據（FALLBACK） | 使用仍符合原有時效的備援快照；僅顯示參考溢價，不判定境界 |
+| 歷史報價（LAST KNOWN） | 備援過期；只顯示歷史報價與原始時間，不顯示溢價 |
+| 時間核對 | 行情時間是來源報價時間；本次檢查是程式執行時間，不代表來源匯率已更新。所有顯示時間皆為台灣時間 |
+| 成本 | 不含交易費與滑點 |
+
+</details>
+
+<details>
+<summary><strong>專案治理與資料權利</strong></summary>
+
+本專案致力於獨立保存歷史知識與可重現的投資研究。專案治理與發布範圍仍須審查，歷史資料仍受原始權利規範。本專案不授權任何投資交易。
+
+</details>
