@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "original_status": "INDICATIVE",
-  "observed_at": "2026-12-09T16:52:22.308270+08:00",
+  "observed_at": "2026-12-09T16:59:11.026218+08:00",
   "max": {
-    "last": "33.08",
-    "source_time": "2026-12-09T16:52:21+08:00",
+    "last": "33.079",
+    "source_time": "2026-12-09T16:59:10+08:00",
     "source": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
-    "sha256": "4d05a38a50c0e08cc8996a12c824751b318c0022fc6eb1728f4ef2d2978b3cc4"
+    "sha256": "7989bba18c82cfc0e44c65841e89137bdbd37a2c8ac5d31d166b8c29ec65b8e5"
   },
   "fx": {
     "buy": "32.94",
