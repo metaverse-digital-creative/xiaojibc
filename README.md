@@ -20,9 +20,11 @@ Independent historical knowledge preservation and reproducible investment resear
 
 ### 凡間與修仙界
 
-每個國家都有自己的凡間資金。帥小吉從台灣出發，以新台幣（TWD）作為第一個凡間資金研究對象，未來逐步探索世界各地。
+每個國家都有自己的凡間資金。帥小吉從台灣出發，以新台幣（TWD）為第一個研究對象，以穩定幣作為「靈石」。
 
-進入修仙界後，以穩定幣作為「靈石」，建立自己的資金儲備。
+**台灣 → 凡間資金 TWD → 靈石 USDT**
+
+先建立台灣可驗證的研究方法，再依各地法幣、交易所、匯率來源及歷史數據拓展其他市場。
 
 靈石可以生息，也可以等待機緣，更可以透過定期定額投入，逐步累積長期資產。
 
@@ -54,26 +56,17 @@ Independent historical knowledge preservation and reproducible investment resear
 
 ### 天下機緣
 
-機緣無處不在。
+機緣無處不在，可能來自換匯折價、放貸利率、交易所持幣獎勵，或市場大劫中浮現的長期機會。
 
 #### 九重機緣的世界觀
-
-> [!NOTE]
-> **無機緣時，養靈石；有機緣時，觀天地。**
->
-> 平日勤修行，不必強求機緣。
 
 九重機緣以靈石為觀測中心。對已持有靈石的道友而言，溢價變化是觀察市場的窗口；對仍有準備入場修仙的凡間資金的道友而言，則是研究換取靈石成本的依據。
 
 負溢價境界著重凡間資金換取靈石的成本；接近平價時回歸日常修行；正溢價升高時則觀察資金需求與市場風險。九境是研究分類，不代表必然獲利或預測市場轉折。
 
-台灣是第一個凡間：**台灣 → 凡間資金 TWD → 靈石 USDT**。先建立台灣可驗證的數據與研究方法，未來再依各地法幣、交易所、匯率來源及歷史數據，逐步拓展其他市場。
-
-#### 🇹🇼 九重機緣｜台灣
+#### 🇹🇼 九重機緣・台灣版
 
 ![帥小吉・九重機緣 — Taiwan USDT/TWD premium snapshot](assets/premium-tw.svg)
-
-#### 九重機緣・台灣版
 
 | USDT 溢價區間 | 境界 | 帥小吉曰 |
 |---|---|---|
@@ -94,18 +87,13 @@ Independent historical knowledge preservation and reproducible investment resear
 
 > [!NOTE]
 > 靈石溢價 = (MAX USDT/TWD 最新成交價 ÷ 台銀美元即期買賣中間價 − 1) × 100%。
-> 九境門檻為研究假設，尚未經歷史回測校準，不是買賣訊號。
+> 九境門檻為研究假設，尚未經歷史回測校準。
 > 預計每 30 分鐘更新一次；GitHub 排程及圖片快取可能延遲，請查看圖中檢查時間及 JSON 來源時間。
 > MAX 報價超過 15 分鐘、台銀報價超過 60 分鐘、來源時間差超過 60 分鐘或資料異常時，不顯示溢價與境界。此指標不含交易費與滑點。
 
-
-可能是凡間資金兌換靈石時出現的折價，也可能是放貸市場的利率變化、交易所的持幣獎勵，或市場大劫中浮現的長期機會。
-
-然而，看似機緣的事物，也可能是一場劫數。
-
-因此，帥小吉不以情緒、傳聞或市場喊單判斷機緣，而是透過公開資料、Python、歷史回測與可重現的研究，理解每一次機緣背後的真實成本、收益與風險。
-
 ### 帥小吉的信念
+
+帥小吉不以情緒、傳聞或市場喊單判斷機緣，而是透過公開資料、Python、歷史回測與可重現的研究，理解每一次機緣背後的真實成本、收益與風險。
 
 不預測何時飛升，不承諾修行必有回報。
 
@@ -120,7 +108,5 @@ Independent historical knowledge preservation and reproducible investment resear
 > 有機緣時，觀天地。
 >
 > 平日勤修行，時間長修為。
-
-**[閱讀完整修仙世界觀（繁體中文）](docs/worldview/zh-TW.md)**
 
 Project governance and publication scope are subject to review. Historical material remains subject to its original rights. No investment transactions are authorized.
