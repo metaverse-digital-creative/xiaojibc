@@ -406,65 +406,148 @@ def apply_cache(s, previous, now):
     return s,previous_ok
 
 
+# Reader-facing research directions, indexed by the existing realm() thresholds.
+# These are not trade instructions. Reference data never establishes a formal realm.
+REALM_ACTIONS = (
+    ("換匯折價顯著", "有待入場的 TWD？先核對換匯成本與脫鉤風險。"),
+    ("換匯折價擴大", "比較實際成交價、手續費及穩定幣風險。"),
+    ("出現小幅折價", "觀察換匯成本是否真的低於平常。"),
+    ("接近平價", "平常心，觀察日常修行計畫是否照常。"),
+    ("靈石微漲", "不必心急，觀察換匯成本及原有修行計畫。"),
+    ("溢價逐漸升高", "觀察資金需求、交易深度與價差變化。"),
+    ("市場需求可能升溫", "手握靈石的道友可觀察資金流與市場風險。"),
+    ("溢價偏高", "留意市場異動，核對流動性與交易成本。"),
+    ("溢價異常", "優先核對資料、脫鉤及交易所風險。"),
+)
+
+
+def realm_view(s):
+    """Map the displayed value without promoting estimates to formal realms."""
+    status = s["status"]
+    if status == "FRESH":
+        index = realm(D(s["premium_pct"]))
+        prefix = "正式"
+    elif status == "INDICATIVE" and s.get("indicative"):
+        index = realm(D(s["indicative"]["premium_pct"]))
+        prefix = "參考"
+    elif status == "FALLBACK" and s.get("fallback"):
+        index = realm(D(s["fallback"]["cached_premium_pct"]))
+        prefix = "備援參考"
+    else:
+        return 0, "暫不判定境界", "等待有效報價，先確認來源與時間。"
+    meaning, action = REALM_ACTIONS[index-1]
+    return index, f"{prefix}第 {index} 境・{NAMES[index-1]}｜{meaning}", action
+
+
+def display_time(raw):
+    """Human-facing Taiwan time, without ISO offset or fractional seconds."""
+    if not raw:
+        return "尚無資料"
+    try:
+        return aware_time(raw).astimezone(TZ).strftime("%Y/%m/%d %H:%M:%S")
+    except (ValueError, TypeError, AttributeError):
+        return "時間未驗證"
+
+
 def render(s):
-    fresh = s["status"] == "FRESH"
-    estimate = s.get("indicative") if s["status"] == "INDICATIVE" else None
-    value = format(D(s["premium_pct"]), "+.4f") + "%" if fresh else (
-        "~" + format(D(estimate["premium_pct"]), "+.4f") + "%" if estimate else "—")
-    title = s["realm_name"] if fresh else (
-        "參考溢價・第三方台銀轉載（非正式境界）" if estimate else "溢價尚無有效基準｜等待可信機緣")
+    status = s["status"]
+    fresh = status == "FRESH"
+    estimate = s.get("indicative") if status == "INDICATIVE" else None
     fallback = s.get("fallback")
-    if fallback:
-        value = ("~" + format(D(fallback["cached_premium_pct"]), "+.4f") + "%"
-                 if s["status"] == "FALLBACK" else "—")
-        title = ("備援快照・非即時／非正式境界" if s["status"] == "FALLBACK"
-                 else "歷史報價・已過期／不判定境界")
+    labels = {
+        "FRESH": "正式數據", "INDICATIVE": "參考數據",
+        "FALLBACK": "備援數據", "LAST KNOWN": "歷史報價",
+        "STALE": "資料過期", "DATA UNAVAILABLE": "等待數據",
+    }
+    label = labels.get(status, "等待數據")
+    value = "—"
+    subtitle = "報價不足，暫不判定境界"
     selected = s["realm_id"] if fresh else 0
-    color = COLORS[selected-1] if selected else "#94a3b8"
-    stamp = s.get("observed_at", "尚未執行")
-    def source_status(name):
-        d = s.get("diagnostics", {}).get(name, {})
-        if d.get("status") == "PARSED":
-            return name.upper() + ": parsed; " + d["source_time"][:16] + " (UTC+8)"
-        return name.upper() + ": " + d.get("stage", "not verified") + " / " + d.get("status", "unavailable")
+    if fresh:
+        value = format(D(s["premium_pct"]), "+.4f") + "%"
+        subtitle = s["realm_name"]
+    elif estimate:
+        value = "~" + format(D(estimate["premium_pct"]), "+.4f") + "%"
+        subtitle = "參考溢價｜非正式境界"
+    elif fallback:
+        if status == "FALLBACK":
+            value = "~" + format(D(fallback["cached_premium_pct"]), "+.4f") + "%"
+            subtitle = "備援溢價｜非正式境界"
+        else:
+            subtitle = "歷史價格｜已過期，不判定境界"
+    elif status == "STALE":
+        subtitle = "資料已過期，暫不判定境界"
+
     quotes = s.get("source_quotes", {})
     mq, bq = quotes.get("max", {}), quotes.get("bot", {})
-    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else (
-        "MAX USDT/TWD: " + mq["last"] + " @ " + mq["source_time"][11:19]
-        if mq.get("fresh") and "last" in mq else source_status("max"))
-    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else (
-        "BOT USD/TWD midpoint: " + bq["mid"] + " @ " + bq["source_time"][11:19]
-        if bq.get("fresh") and "mid" in bq else source_status("bot"))
+    max_price, max_time = "暫無有效報價", "尚無有效時間"
+    fx_price, fx_time = "暫無有效報價", "尚無有效時間"
+    fx_label, fx_time_label = "台銀美元即期中間價", "台銀掛牌時間"
+    if mq.get("fresh") and "last" in mq:
+        max_price, max_time = mq["last"], display_time(mq.get("source_time"))
+    if bq.get("fresh") and "mid" in bq:
+        fx_price, fx_time = bq["mid"], display_time(bq.get("source_time"))
+    if fresh:
+        max_price, max_time = s["max_last"], display_time(s.get("max_at"))
+        fx_price, fx_time = s["bot_mid"], display_time(s.get("bot_at"))
     if estimate:
-        bot_text = "BOT mirror midpoint: " + estimate["reference_mid"] + " (HaoRate)"
-    times = ("MAX " + s["max_at"][11:19] + " / BOT " + s["bot_at"][11:19] + " (UTC+8)"
-             if "max_at" in s and "bot_at" in s else "Source timestamps unavailable")
-    if estimate:
-        times = "Mirror change detected: " + estimate["mirror_changed_at"][:16] + " (UTC+8)"
+        fx_label = "台銀美元中間價（HaoRate 轉載）"
+        fx_price = estimate["reference_mid"]
+        fx_time_label = "轉載偵測到匯率變動"
+        fx_time = display_time(estimate.get("mirror_changed_at"))
+    extra = ""
     if fallback:
         cm, cf = fallback["snapshot"]["max"], fallback["snapshot"]["fx"]
-        mid = (D(cf["buy"])+D(cf["sell"]))/2
-        max_text = "Cached MAX: " + cm["last"] + " @ " + cm["source_time"][:16].replace("T"," ")
-        bot_text = "Cached FX: " + str(mid) + " @ " + cf["source_time"][:16].replace("T"," ")
-        times = "FX: " + ("mirror detection" if cf["timestamp_kind"] == "mirror_detection" else "official quote") + " | UTC+8"
+        max_price, max_time = cm["last"], display_time(cm["source_time"])
+        fx_price = str((D(cf["buy"])+D(cf["sell"]))/2)
+        mirrored = cf["timestamp_kind"] == "mirror_detection"
+        fx_label = "備援美元中間價" + ("（HaoRate 轉載）" if mirrored else "（台銀）")
+        fx_time_label = "轉載偵測到匯率變動" if mirrored else "原始掛牌時間"
+        fx_time = display_time(cf["source_time"])
         if mq.get("fresh") and "last" in mq:
-            times += " | Live MAX: " + mq["last"] + " @ " + mq["source_time"][11:19]
-    bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
-    marker = f'<path d="M{50+(selected-1)*60} 124 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="290" viewBox="0 0 600 290" role="img">
-<title>帥小吉・九重機緣 Taiwan USDT premium — {escape(s["status"])}</title>
-<rect width="600" height="290" rx="12" fill="#111827"/>
+            extra = "另有最新 MAX 報價：" + mq["last"] + "｜" + display_time(mq["source_time"])
+    max_label = "備援靈石價格（MAX）" if fallback else "靈石價格（MAX）"
+    def price_text(p):
+        return p + " 元" if re.fullmatch(r"\d+(?:\.\d+)?", p) else p
+    mapped, interpretation, action = realm_view(s)
+    color = COLORS[selected-1] if selected else "#cbd5e1"
+    status_color = "#86efac" if fresh else ("#fde68a" if estimate or status == "FALLBACK" else "#cbd5e1")
+    bars = "".join(
+        f'<rect x="{28+i*60}" y="151" width="56" height="18" rx="4" fill="{c}" opacity="{1 if selected==i+1 else .52}"/>'
+        f'<text x="{56+i*60}" y="187" text-anchor="middle" font-size="12">{i+1}</text>'
+        for i,c in enumerate(COLORS))
+    marker = f'<path d="M{50+(selected-1)*60} 140 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
+    if mapped and not selected:
+        marker = f'<rect x="{26+(mapped-1)*60}" y="149" width="60" height="22" rx="5" fill="none" stroke="#fde68a" stroke-width="2" stroke-dasharray="4 3"/>'
+    check = display_time(s.get("observed_at"))
+    extra_line = (f'<text x="28" y="425" font-size="12" fill="#cbd5e1">{escape(extra)}</text>' if extra else "")
+    footer_y = 451 if extra else 425
+    height = footer_y + 33
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="{height}" viewBox="0 0 600 {height}" role="img">
+<title>帥小吉・九重機緣｜台灣・{escape(label)}</title>
+<rect width="600" height="{height}" rx="14" fill="#111827"/>
 <g font-family="system-ui, sans-serif" fill="#f8fafc">
-<text x="28" y="35" font-size="20" font-weight="bold">帥小吉・九重機緣｜台灣</text>
-<text x="572" y="35" text-anchor="end" font-size="11" fill="#cbd5e1">{escape(s["status"])}</text>
-<text x="28" y="92" font-size="40" font-weight="bold" fill="{color}">{escape(value)}</text>
-<text x="28" y="115" font-size="15">{escape(title)}</text>
+<text x="28" y="34" font-size="20" font-weight="bold">帥小吉・九重機緣｜台灣</text>
+<text x="572" y="34" text-anchor="end" font-size="13" fill="{status_color}">{escape(label)}</text>
+<text x="28" y="60" font-size="12" fill="#cbd5e1">凡間資金：TWD　｜　靈石：USDT</text>
+<text x="28" y="109" font-size="40" font-weight="bold" fill="{color}">{escape(value)}</text>
+<text x="28" y="133" font-size="16">{escape(subtitle)}</text>
 {bars}{marker}
-<text x="28" y="190" font-size="12">天降機緣</text><text x="572" y="190" text-anchor="end" font-size="12">亂世機緣</text>
-<text x="28" y="213" font-size="13">{escape(max_text)}</text>
-<text x="28" y="233" font-size="13">{escape(bot_text)}</text>
-<text x="28" y="252" font-size="11" fill="#cbd5e1">{escape(times)}</text>
-<text x="28" y="272" font-size="11" fill="#cbd5e1">Checked: {escape(stamp)} | Research, not a trading signal</text>
+<text x="28" y="207" font-size="12">天降機緣</text><text x="572" y="207" text-anchor="end" font-size="12">亂世機緣</text>
+<rect x="24" y="219" width="552" height="72" rx="8" fill="#1e293b"/>
+<text x="36" y="242" font-size="15" font-weight="bold" fill="{status_color}">{escape(interpretation)}</text>
+<text x="36" y="263" font-size="12" fill="#cbd5e1">帥小吉曰・觀察方向</text>
+<text x="36" y="282" font-size="13">{escape(action)}</text>
+<path d="M28 300 H572" stroke="#334155"/>
+<text x="28" y="319" font-size="14">{escape(max_label)}</text>
+<text x="572" y="319" text-anchor="end" font-size="18" font-weight="bold">{escape(price_text(max_price))}</text>
+<text x="28" y="339" font-size="12" fill="#cbd5e1">MAX 行情時間：{escape(max_time)}</text>
+<text x="28" y="365" font-size="14">{escape(fx_label)}</text>
+<text x="572" y="365" text-anchor="end" font-size="18" font-weight="bold">{escape(price_text(fx_price))}</text>
+<text x="28" y="385" font-size="12" fill="#cbd5e1">{escape(fx_time_label)}：{escape(fx_time)}</text>
+<text x="28" y="405" font-size="12" fill="#cbd5e1">本次檢查：{escape(check)}（台灣時間）</text>
+{extra_line}
+<text x="28" y="{footer_y}" font-size="12" fill="#cbd5e1">研究參考，非交易指令｜請以來源時間確認時效</text>
 </g></svg>
 '''
 
@@ -502,7 +585,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(stale["status"],"LAST KNOWN")
         self.assertNotIn("cached_premium_pct",stale["fallback"])
         self.assertNotIn("+0.0908%",render(stale))
-        self.assertIn("Cached MAX: 33.06",render(stale))
+        self.assertIn("備援靈石價格（MAX）",render(stale))
+        self.assertIn("33.06 元",render(stale))
         self.assertEqual(saved,c)
         for bad in (dict(c,schema_version=2),dict(c,observed_at=(t+timedelta(days=1)).isoformat()),
                     dict(c,fx=dict(c["fx"],buy="NaN")),dict(c,fx=dict(c["fx"],sha256="bad"))):
@@ -583,7 +667,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(s["status"], "DATA UNAVAILABLE")
         self.assertEqual(s["source_quotes"]["max"]["last"], "33.06")
         self.assertNotIn("premium_pct", s)
-        self.assertIn("MAX USDT/TWD: 33.06", render(s))
+        self.assertIn("靈石價格（MAX）", render(s))
+        self.assertIn("33.06 元", render(s))
         self.assertIn("possible access denial", s["diagnostics"]["bot"]["shape"]["response_kind"])
 
     def test_bank_home(self):
@@ -630,6 +715,51 @@ class Tests(unittest.TestCase):
                 ticker(raw)
         with self.assertRaises(ValueError):
             bank(b"<html>no timestamp</html>")
+
+    def test_realm_view_maps_all_statuses(self):
+        points = ("-1","-.75","-.5","-.25",".10",".25",".50","1","2")
+        for idx, point in enumerate(points,1):
+            for status in ("FRESH","INDICATIVE","FALLBACK"):
+                s = dict(status=status, premium_pct=point, realm_id=idx, realm_name=NAMES[idx-1],
+                         indicative={"premium_pct":point},
+                         fallback={"cached_premium_pct":point})
+                n, label, action = realm_view(s)
+                self.assertEqual(n,idx)
+                self.assertIn(NAMES[idx-1],label)
+                self.assertTrue(action)
+                self.assertEqual(label.startswith("正式"),status=="FRESH")
+        for status in ("LAST KNOWN","STALE","DATA UNAVAILABLE"):
+            self.assertEqual(realm_view(dict(status=status))[0],0)
+        t = datetime(2026,12,9,14,tzinfo=TZ)
+        i = indicative((D("33.08"),t),(D("32.94"),D("33.09"),t),t)
+        svg = render(dict(status="INDICATIVE",indicative=i,observed_at=t.isoformat()))
+        self.assertIn("參考第 5 境・微風吹拂",svg)
+        self.assertIn("不必心急",svg)
+        self.assertIn('stroke-dasharray="4 3"',svg)
+        self.assertNotIn("正式第 5 境",svg)
+        self.assertNotIn('<path d="M290 140',svg)
+        self.assertNotIn("realm_id",i)
+
+    def test_localized_svg_labels_and_times(self):
+        t = datetime(2026,12,9,14,tzinfo=TZ)
+        s = snapshot((D("33.06"),t),(D("32.98"),D("33.08"),t),t)
+        for status in ("FRESH","INDICATIVE","FALLBACK","LAST KNOWN","STALE","DATA UNAVAILABLE"):
+            if status == "FRESH":
+                current = s
+            elif status == "INDICATIVE":
+                current = dict(status=status, observed_at=t.isoformat(),
+                               indicative=indicative((D("33.06"),t),(D("32.98"),D("33.08"),t),t))
+            else:
+                current = dict(status=status, observed_at=t.isoformat())
+            svg = render(current)
+            self.assertIn("本次檢查：2026/12/09 14:00:00（台灣時間）",svg)
+            self.assertNotIn("Checked:",svg)
+            self.assertNotIn("Mirror change detected",svg)
+            self.assertNotIn("T14:00",svg)
+            if status != "FRESH":
+                self.assertNotIn('<path d="M230 140',svg)
+        self.assertEqual(display_time("2026-12-09T06:00:00.123456+00:00"),"2026/12/09 14:00:00")
+        self.assertEqual(display_time("bad"),"時間未驗證")
 
     def test_svg_safe(self):
         import xml.etree.ElementTree as ET
