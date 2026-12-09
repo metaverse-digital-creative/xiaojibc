@@ -1,0 +1,8 @@
+{
+  "status": "DATA UNAVAILABLE",
+  "reason": "not yet collected",
+  "sources": {
+    "max": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
+    "bot": "https://rate.bot.com.tw/xrt/quote/day/USD/spot/"
+  }
+}
