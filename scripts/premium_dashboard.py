@@ -406,6 +406,39 @@ def apply_cache(s, previous, now):
     return s,previous_ok
 
 
+# Reader-facing research directions, indexed by the existing realm() thresholds.
+# These are not trade instructions. Reference data never establishes a formal realm.
+REALM_ACTIONS = (
+    ("換匯折價顯著", "有待入場的 TWD？先核對換匯成本與脫鉤風險。"),
+    ("換匯折價擴大", "比較實際成交價、手續費及穩定幣風險。"),
+    ("出現小幅折價", "觀察換匯成本是否真的低於平常。"),
+    ("接近平價", "平常心，觀察日常修行計畫是否照常。"),
+    ("靈石微漲", "不必心急，觀察換匯成本及原有修行計畫。"),
+    ("溢價逐漸升高", "觀察資金需求、交易深度與價差變化。"),
+    ("市場需求可能升溫", "手握靈石的道友可觀察資金流與市場風險。"),
+    ("溢價偏高", "留意市場異動，核對流動性與交易成本。"),
+    ("溢價異常", "優先核對資料、脫鉤及交易所風險。"),
+)
+
+
+def realm_view(s):
+    """Map the displayed value without promoting estimates to formal realms."""
+    status = s["status"]
+    if status == "FRESH":
+        index = realm(D(s["premium_pct"]))
+        prefix = "正式"
+    elif status == "INDICATIVE" and s.get("indicative"):
+        index = realm(D(s["indicative"]["premium_pct"]))
+        prefix = "參考"
+    elif status == "FALLBACK" and s.get("fallback"):
+        index = realm(D(s["fallback"]["cached_premium_pct"]))
+        prefix = "備援參考"
+    else:
+        return 0, "暫不判定境界", "等待有效報價，先確認來源與時間。"
+    meaning, action = REALM_ACTIONS[index-1]
+    return index, f"{prefix}第 {index} 境・{NAMES[index-1]}｜{meaning}", action
+
+
 def display_time(raw):
     """Human-facing Taiwan time, without ISO offset or fractional seconds."""
     if not raw:
@@ -476,6 +509,7 @@ def render(s):
     max_label = "備援靈石價格（MAX）" if fallback else "靈石價格（MAX）"
     def price_text(p):
         return p + " 元" if re.fullmatch(r"\d+(?:\.\d+)?", p) else p
+    mapped, interpretation, action = realm_view(s)
     color = COLORS[selected-1] if selected else "#cbd5e1"
     status_color = "#86efac" if fresh else ("#fde68a" if estimate or status == "FALLBACK" else "#cbd5e1")
     bars = "".join(
@@ -483,9 +517,11 @@ def render(s):
         f'<text x="{56+i*60}" y="187" text-anchor="middle" font-size="12">{i+1}</text>'
         for i,c in enumerate(COLORS))
     marker = f'<path d="M{50+(selected-1)*60} 140 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
+    if mapped and not selected:
+        marker = f'<rect x="{26+(mapped-1)*60}" y="149" width="60" height="22" rx="5" fill="none" stroke="#fde68a" stroke-width="2" stroke-dasharray="4 3"/>'
     check = display_time(s.get("observed_at"))
-    extra_line = (f'<text x="28" y="350" font-size="12" fill="#cbd5e1">{escape(extra)}</text>' if extra else "")
-    footer_y = 376 if extra else 350
+    extra_line = (f'<text x="28" y="425" font-size="12" fill="#cbd5e1">{escape(extra)}</text>' if extra else "")
+    footer_y = 451 if extra else 425
     height = footer_y + 33
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="{height}" viewBox="0 0 600 {height}" role="img">
 <title>帥小吉・九重機緣｜台灣・{escape(label)}</title>
@@ -498,14 +534,18 @@ def render(s):
 <text x="28" y="133" font-size="16">{escape(subtitle)}</text>
 {bars}{marker}
 <text x="28" y="207" font-size="12">天降機緣</text><text x="572" y="207" text-anchor="end" font-size="12">亂世機緣</text>
-<path d="M28 220 H572" stroke="#334155"/>
-<text x="28" y="244" font-size="14">{escape(max_label)}</text>
-<text x="572" y="244" text-anchor="end" font-size="18" font-weight="bold">{escape(price_text(max_price))}</text>
-<text x="28" y="264" font-size="12" fill="#cbd5e1">MAX 行情時間：{escape(max_time)}</text>
-<text x="28" y="290" font-size="14">{escape(fx_label)}</text>
-<text x="572" y="290" text-anchor="end" font-size="18" font-weight="bold">{escape(price_text(fx_price))}</text>
-<text x="28" y="310" font-size="12" fill="#cbd5e1">{escape(fx_time_label)}：{escape(fx_time)}</text>
-<text x="28" y="330" font-size="12" fill="#cbd5e1">本次檢查：{escape(check)}（台灣時間）</text>
+<rect x="24" y="219" width="552" height="72" rx="8" fill="#1e293b"/>
+<text x="36" y="242" font-size="15" font-weight="bold" fill="{status_color}">{escape(interpretation)}</text>
+<text x="36" y="263" font-size="12" fill="#cbd5e1">帥小吉曰・觀察方向</text>
+<text x="36" y="282" font-size="13">{escape(action)}</text>
+<path d="M28 300 H572" stroke="#334155"/>
+<text x="28" y="319" font-size="14">{escape(max_label)}</text>
+<text x="572" y="319" text-anchor="end" font-size="18" font-weight="bold">{escape(price_text(max_price))}</text>
+<text x="28" y="339" font-size="12" fill="#cbd5e1">MAX 行情時間：{escape(max_time)}</text>
+<text x="28" y="365" font-size="14">{escape(fx_label)}</text>
+<text x="572" y="365" text-anchor="end" font-size="18" font-weight="bold">{escape(price_text(fx_price))}</text>
+<text x="28" y="385" font-size="12" fill="#cbd5e1">{escape(fx_time_label)}：{escape(fx_time)}</text>
+<text x="28" y="405" font-size="12" fill="#cbd5e1">本次檢查：{escape(check)}（台灣時間）</text>
 {extra_line}
 <text x="28" y="{footer_y}" font-size="12" fill="#cbd5e1">研究參考，非交易指令｜請以來源時間確認時效</text>
 </g></svg>
@@ -675,6 +715,30 @@ class Tests(unittest.TestCase):
                 ticker(raw)
         with self.assertRaises(ValueError):
             bank(b"<html>no timestamp</html>")
+
+    def test_realm_view_maps_all_statuses(self):
+        points = ("-1","-.75","-.5","-.25",".10",".25",".50","1","2")
+        for idx, point in enumerate(points,1):
+            for status in ("FRESH","INDICATIVE","FALLBACK"):
+                s = dict(status=status, premium_pct=point, realm_id=idx, realm_name=NAMES[idx-1],
+                         indicative={"premium_pct":point},
+                         fallback={"cached_premium_pct":point})
+                n, label, action = realm_view(s)
+                self.assertEqual(n,idx)
+                self.assertIn(NAMES[idx-1],label)
+                self.assertTrue(action)
+                self.assertEqual(label.startswith("正式"),status=="FRESH")
+        for status in ("LAST KNOWN","STALE","DATA UNAVAILABLE"):
+            self.assertEqual(realm_view(dict(status=status))[0],0)
+        t = datetime(2026,12,9,14,tzinfo=TZ)
+        i = indicative((D("33.08"),t),(D("32.94"),D("33.09"),t),t)
+        svg = render(dict(status="INDICATIVE",indicative=i,observed_at=t.isoformat()))
+        self.assertIn("參考第 5 境・微風吹拂",svg)
+        self.assertIn("不必心急",svg)
+        self.assertIn('stroke-dasharray="4 3"',svg)
+        self.assertNotIn("正式第 5 境",svg)
+        self.assertNotIn('<path d="M290 140',svg)
+        self.assertNotIn("realm_id",i)
 
     def test_localized_svg_labels_and_times(self):
         t = datetime(2026,12,9,14,tzinfo=TZ)
