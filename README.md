@@ -9,4 +9,6 @@
 
 Independent historical knowledge preservation and reproducible investment research.
 
+**[帥小吉・修仙世界觀（繁體中文）](docs/worldview/zh-TW.md)**
+
 Project governance and publication scope are subject to review. Historical material remains subject to its original rights. No investment transactions are authorized.
