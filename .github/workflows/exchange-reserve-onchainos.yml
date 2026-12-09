@@ -1,0 +1,21 @@
+name: Exchange reserve OnchainOS synthetic tests
+on:
+  push:
+    paths:
+      - 'research/exchange_reserves/**'
+      - '.github/workflows/exchange-reserve-onchainos.yml'
+  pull_request:
+    paths:
+      - 'research/exchange_reserves/**'
+      - '.github/workflows/exchange-reserve-onchainos.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python research/exchange_reserves/onchainos.py test
