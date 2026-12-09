@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "original_status": "INDICATIVE",
+  "observed_at": "2026-12-09T16:52:22.308270+08:00",
+  "max": {
+    "last": "33.08",
+    "source_time": "2026-12-09T16:52:21+08:00",
+    "source": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
+    "sha256": "4d05a38a50c0e08cc8996a12c824751b318c0022fc6eb1728f4ef2d2978b3cc4"
+  },
+  "fx": {
+    "buy": "32.94",
+    "sell": "33.09",
+    "source_time": "2026-12-09T16:45:35.501000+08:00",
+    "source": "https://raw.githubusercontent.com/haotool/app/data/public/rates/latest.json",
+    "timestamp_kind": "mirror_detection",
+    "sha256": "e43574952c82312e018d4bf8cafe08a4cc5b5367dc5c3bf7405b6a8598d9005a"
+  }
+}

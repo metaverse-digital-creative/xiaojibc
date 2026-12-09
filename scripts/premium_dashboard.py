@@ -297,9 +297,11 @@ def collect():
             detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), stage="parse")
             mq = mirror_quote(raw)
             detail.update(status="PARSED", mirror_changed_at=mq[-1].astimezone(TZ).isoformat())
-            reference = indicative(parsed["max"], mq, datetime.now(timezone.utc))
+            reference_now = datetime.now(timezone.utc)
+            reference = indicative(parsed["max"], mq, reference_now)
             if reference is not None:
                 s["status"] = "INDICATIVE"
+                s["observed_at"] = reference_now.astimezone(TZ).isoformat()
                 s["reason"] = "official BOT quote unavailable or stale; mirror estimate only"
                 s["indicative"] = reference
                 s["sources"]["bot_mirror"] = MIRROR
@@ -315,6 +317,95 @@ def collect():
     return s
 
 
+CACHE_NAME = "premium-tw-fallback.json"
+
+
+def aware_time(value):
+    t = datetime.fromisoformat(value)
+    if t.tzinfo is None or t.utcoffset() is None:
+        raise ValueError("cache timestamp missing timezone")
+    return t
+
+
+def cache_record(s):
+    """Store only a complete successful snapshot, never re-stamp old quotes."""
+    status = s["status"]
+    if status not in ("FRESH", "INDICATIVE"):
+        return None
+    d = s["diagnostics"]
+    m = s["source_quotes"]["max"]
+    if status == "FRESH":
+        fx = {"buy": s["bot_buy"], "sell": s["bot_sell"],
+              "source_time": s["bot_at"], "source": s["sources"]["bot"],
+              "timestamp_kind": "official_quote", "sha256": d["bot"]["sha256"]}
+    else:
+        i = s["indicative"]
+        fx = {"buy": i["buy"], "sell": i["sell"],
+              "source_time": i["mirror_changed_at"], "source": i["source"],
+              "timestamp_kind": "mirror_detection", "sha256": d["bot_mirror"]["sha256"]}
+    return {"schema_version": 1, "original_status": status,
+            "observed_at": s["observed_at"],
+            "max": {"last": m["last"], "source_time": m["source_time"],
+                    "source": MAX, "sha256": d["max"]["sha256"]}, "fx": fx}
+
+
+def validate_cache(c, now):
+    if c.get("schema_version") != 1 or c.get("original_status") not in ("FRESH","INDICATIVE"):
+        raise ValueError("invalid cache version/status")
+    m, f = c["max"], c["fx"]
+    if m["source"] != MAX:
+        raise ValueError("invalid cached MAX source")
+    if c["original_status"] == "FRESH":
+        if f["timestamp_kind"] != "official_quote" or f["source"] not in (BOT,BOT_HOME)+BOT_ALTERNATES:
+            raise ValueError("invalid cached official source")
+    elif f["timestamp_kind"] != "mirror_detection" or f["source"] != MIRROR:
+        raise ValueError("invalid cached mirror source")
+    for q in (m,f):
+        if not re.fullmatch(r"[a-f0-9]{64}", q["sha256"]):
+            raise ValueError("invalid response hash")
+    mt, ft, ct = map(aware_time, (m["source_time"],f["source_time"],c["observed_at"]))
+    if not (ct <= now and timedelta(0) <= ct-mt <= timedelta(minutes=15)
+            and timedelta(0) <= ct-ft <= timedelta(hours=1)
+            and abs(mt-ft) <= timedelta(hours=1)):
+        raise ValueError("invalid original cache observation times")
+    price,buy,sell = map(positive, (m["last"],f["buy"],f["sell"]))
+    if buy > sell:
+        raise ValueError("invalid cached spread")
+    return price,buy,sell,mt,ft
+
+
+def apply_cache(s, previous, now):
+    """Return the displayed snapshot and persistent last complete snapshot."""
+    previous_ok = None
+    if previous is not None:
+        try:
+            validate_cache(previous, now)
+            previous_ok = previous
+        except (ValueError, TypeError, KeyError, ArithmeticError, AttributeError):
+            s["cache_error"] = "invalid saved snapshot"
+    if s["status"] in ("FRESH","INDICATIVE"):
+        new = cache_record(s)
+        validate_cache(new, now)
+        # Never roll back the most recent successful capture.
+        if previous_ok and aware_time(previous_ok["observed_at"]) > aware_time(new["observed_at"]):
+            return s, previous_ok
+        return s,new
+    if previous_ok is None:
+        return s,None
+    price,buy,sell,mt,ft = validate_cache(previous_ok, now)
+    eligible = (timedelta(0) <= now-mt <= timedelta(minutes=15)
+                and timedelta(0) <= now-ft <= timedelta(hours=1))
+    s["live_status"] = s["status"]
+    s["status"] = "FALLBACK" if eligible else "LAST KNOWN"
+    s["fallback"] = {"snapshot": previous_ok, "age_seconds":
+                     {"max": round((now-mt).total_seconds(),3),
+                      "fx": round((now-ft).total_seconds(),3)}}
+    mid = (buy+sell)/2
+    if eligible:
+        s["fallback"]["cached_premium_pct"] = str((price/mid-1)*100)
+    return s,previous_ok
+
+
 def render(s):
     fresh = s["status"] == "FRESH"
     estimate = s.get("indicative") if s["status"] == "INDICATIVE" else None
@@ -322,6 +413,12 @@ def render(s):
         "~" + format(D(estimate["premium_pct"]), "+.4f") + "%" if estimate else "—")
     title = s["realm_name"] if fresh else (
         "參考溢價・第三方台銀轉載（非正式境界）" if estimate else "溢價尚無有效基準｜等待可信機緣")
+    fallback = s.get("fallback")
+    if fallback:
+        value = ("~" + format(D(fallback["cached_premium_pct"]), "+.4f") + "%"
+                 if s["status"] == "FALLBACK" else "—")
+        title = ("備援快照・非即時／非正式境界" if s["status"] == "FALLBACK"
+                 else "歷史報價・已過期／不判定境界")
     selected = s["realm_id"] if fresh else 0
     color = COLORS[selected-1] if selected else "#94a3b8"
     stamp = s.get("observed_at", "尚未執行")
@@ -344,6 +441,14 @@ def render(s):
              if "max_at" in s and "bot_at" in s else "Source timestamps unavailable")
     if estimate:
         times = "Mirror change detected: " + estimate["mirror_changed_at"][:16] + " (UTC+8)"
+    if fallback:
+        cm, cf = fallback["snapshot"]["max"], fallback["snapshot"]["fx"]
+        mid = (D(cf["buy"])+D(cf["sell"]))/2
+        max_text = "Cached MAX: " + cm["last"] + " @ " + cm["source_time"][:16].replace("T"," ")
+        bot_text = "Cached FX: " + str(mid) + " @ " + cf["source_time"][:16].replace("T"," ")
+        times = "FX: " + ("mirror detection" if cf["timestamp_kind"] == "mirror_detection" else "official quote") + " | UTC+8"
+        if mq.get("fresh") and "last" in mq:
+            times += " | Live MAX: " + mq["last"] + " @ " + mq["source_time"][11:19]
     bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
     marker = f'<path d="M{50+(selected-1)*60} 124 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="290" viewBox="0 0 600 290" role="img">
@@ -371,6 +476,50 @@ def write(s, out):
 
 
 class Tests(unittest.TestCase):
+    @staticmethod
+    def cache_fixture():
+        t = datetime(2026,12,9,14,tzinfo=TZ)
+        s = snapshot((D("33.06"),t),(D("32.98"),D("33.08"),t),t)
+        s["source_quotes"] = {"max": {"last":"33.06","source_time":t.isoformat()}}
+        s["diagnostics"] = {"max":{"sha256":"a"*64},"bot":{"sha256":"b"*64}}
+        return s,t
+
+    def test_cache_live_and_fallback(self):
+        s,t = self.cache_fixture()
+        live,c = apply_cache(s,None,t)
+        self.assertEqual(live["status"],"FRESH")
+        replay,saved = apply_cache(dict(status="DATA UNAVAILABLE"),c,t+timedelta(minutes=5))
+        self.assertEqual(replay["status"],"FALLBACK")
+        self.assertEqual(saved,c)
+        self.assertEqual(saved["observed_at"],t.isoformat())
+        self.assertNotIn("realm_id",replay)
+        self.assertIn("~+0.0908%",render(replay))
+
+    def test_cache_stale_and_invalid(self):
+        s,t = self.cache_fixture()
+        c = cache_record(s)
+        stale,saved = apply_cache(dict(status="DATA UNAVAILABLE"),c,t+timedelta(hours=2))
+        self.assertEqual(stale["status"],"LAST KNOWN")
+        self.assertNotIn("cached_premium_pct",stale["fallback"])
+        self.assertNotIn("+0.0908%",render(stale))
+        self.assertIn("Cached MAX: 33.06",render(stale))
+        self.assertEqual(saved,c)
+        for bad in (dict(c,schema_version=2),dict(c,observed_at=(t+timedelta(days=1)).isoformat()),
+                    dict(c,fx=dict(c["fx"],buy="NaN")),dict(c,fx=dict(c["fx"],sha256="bad"))):
+            unavailable,saved = apply_cache(dict(status="DATA UNAVAILABLE"),bad,t)
+            self.assertEqual(unavailable["status"],"DATA UNAVAILABLE")
+            self.assertIsNone(saved)
+
+    def test_mirror_cache_never_upgrades(self):
+        s,t = self.cache_fixture()
+        s.update(status="INDICATIVE", indicative=indicative((D("33.06"),t),(D("32.98"),D("33.08"),t),t))
+        s["diagnostics"]["bot_mirror"] = {"sha256":"c"*64}
+        c = cache_record(s)
+        replay,saved = apply_cache(dict(status="STALE"),c,t+timedelta(minutes=1))
+        self.assertEqual(replay["status"],"FALLBACK")
+        self.assertEqual(saved["fx"]["timestamp_kind"],"mirror_detection")
+        self.assertNotIn("realm_id",replay)
+
     def test_thresholds(self):
         self.assertEqual([realm(D(p)) for p in ("-2","-1","-.9","-.5","-.25",".1",".25",".5","1","2")],
                          [1,1,2,3,4,5,6,7,8,9])
@@ -494,9 +643,22 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, default=Path("assets"))
     p.add_argument("--self-test", action="store_true")
     p.add_argument("--bootstrap", action="store_true")
+    p.add_argument("--fallback", type=Path, default=Path("assets")/CACHE_NAME)
     args = p.parse_args()
     if args.self_test:
         unittest.main(argv=["tests"])
     s = dict(status="DATA UNAVAILABLE", reason="not yet collected", sources={"max": MAX,"bot":BOT}) if args.bootstrap else collect()
+    if not args.bootstrap:
+        previous = None
+        if args.fallback.exists():
+            try:
+                previous = json.loads(args.fallback.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                s["cache_error"] = "unreadable saved snapshot"
+        s, saved = apply_cache(s, previous, datetime.now(timezone.utc))
+    else:
+        saved = None
     write(s,args.out)
+    if saved is not None:
+        (args.out/CACHE_NAME).write_text(json.dumps(saved,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(s,ensure_ascii=False))
