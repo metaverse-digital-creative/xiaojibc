@@ -297,9 +297,11 @@ def collect():
             detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), stage="parse")
             mq = mirror_quote(raw)
             detail.update(status="PARSED", mirror_changed_at=mq[-1].astimezone(TZ).isoformat())
-            reference = indicative(parsed["max"], mq, datetime.now(timezone.utc))
+            reference_now = datetime.now(timezone.utc)
+            reference = indicative(parsed["max"], mq, reference_now)
             if reference is not None:
                 s["status"] = "INDICATIVE"
+                s["observed_at"] = reference_now.astimezone(TZ).isoformat()
                 s["reason"] = "official BOT quote unavailable or stale; mirror estimate only"
                 s["indicative"] = reference
                 s["sources"]["bot_mirror"] = MIRROR
@@ -444,7 +446,9 @@ def render(s):
         mid = (D(cf["buy"])+D(cf["sell"]))/2
         max_text = "Cached MAX: " + cm["last"] + " @ " + cm["source_time"][:16].replace("T"," ")
         bot_text = "Cached FX: " + str(mid) + " @ " + cf["source_time"][:16].replace("T"," ")
-        times = "FX time: " + ("mirror detection" if cf["timestamp_kind"] == "mirror_detection" else "official quote") + " | UTC+8"
+        times = "FX: " + ("mirror detection" if cf["timestamp_kind"] == "mirror_detection" else "official quote") + " | UTC+8"
+        if mq.get("fresh") and "last" in mq:
+            times += " | Live MAX: " + mq["last"] + " @ " + mq["source_time"][11:19]
     bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
     marker = f'<path d="M{50+(selected-1)*60} 124 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="290" viewBox="0 0 600 290" role="img">
