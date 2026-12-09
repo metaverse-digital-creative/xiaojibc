@@ -177,7 +177,10 @@ def bank_shape(raw):
     p = Rows()
     p.feed(raw.decode("utf-8-sig", errors="replace"))
     doc = " ".join(p.document)
+    lower = doc.lower()
+    denial_markers = ("access denied", "request rejected", "request blocked", "forbidden", "reference #", "support id", "拒絕存取", "拒絕訪問")
     return {
+        "response_kind": "possible access denial" if any(x in lower for x in denial_markers) else "no classified denial marker",
         "bytes": len(raw),
         "usd_rows": sum(any(re.search(r"\bUSD\b", text) for _,text in row)
                         for row in p.rows),
@@ -234,6 +237,21 @@ def collect():
     else:
         s = dict(status="DATA UNAVAILABLE", reason="source fetch/parse failed",
                  observed_at=now.astimezone(TZ).isoformat(), sources={"max": MAX, "bot": BOT})
+    # Independently verified quotes remain visible even if the premium cannot
+    # be computed. Freshness applies independently, never implies valid premium.
+    quotes = {}
+    for name, v in parsed.items():
+        age = (now-v[-1]).total_seconds()
+        fresh = 0 <= age <= (900 if name == "max" else 3600)
+        q = {"source_time": v[-1].astimezone(TZ).isoformat(),
+             "age_seconds": round(age, 3), "fresh": fresh}
+        if fresh:
+            if name == "max":
+                q["last"] = str(v[0])
+            else:
+                q.update(buy=str(v[0]), sell=str(v[1]), mid=str((v[0]+v[1])/2))
+        quotes[name] = q
+    s["source_quotes"] = quotes
     s["response_hashes"] = hashes
     s["diagnostics"] = diagnostics
     s["attempts"] = attempts
@@ -243,7 +261,7 @@ def collect():
 def render(s):
     fresh = s["status"] == "FRESH"
     value = format(D(s["premium_pct"]), "+.4f") + "%" if fresh else "—"
-    title = s["realm_name"] if fresh else "等待可信機緣"
+    title = s["realm_name"] if fresh else "溢價尚無有效基準｜等待可信機緣"
     selected = s["realm_id"] if fresh else 0
     color = COLORS[selected-1] if selected else "#94a3b8"
     stamp = s.get("observed_at", "尚未執行")
@@ -252,8 +270,14 @@ def render(s):
         if d.get("status") == "PARSED":
             return name.upper() + ": parsed; " + d["source_time"][:16] + " (UTC+8)"
         return name.upper() + ": " + d.get("stage", "not verified") + " / " + d.get("status", "unavailable")
-    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else source_status("max")
-    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else source_status("bot")
+    quotes = s.get("source_quotes", {})
+    mq, bq = quotes.get("max", {}), quotes.get("bot", {})
+    max_text = ("MAX USDT/TWD: " + s["max_last"]) if fresh else (
+        "MAX USDT/TWD: " + mq["last"] + " @ " + mq["source_time"][11:19]
+        if mq.get("fresh") and "last" in mq else source_status("max"))
+    bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else (
+        "BOT USD/TWD midpoint: " + bq["mid"] + " @ " + bq["source_time"][11:19]
+        if bq.get("fresh") and "mid" in bq else source_status("bot"))
     times = ("MAX " + s["max_at"][11:19] + " / BOT " + s["bot_at"][11:19] + " (UTC+8)"
              if "max_at" in s and "bot_at" in s else "Source timestamps unavailable")
     bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
@@ -320,6 +344,18 @@ class Tests(unittest.TestCase):
             bank(raw.replace(b"2026/12/09 13:59", b"missing"))
         with self.assertRaises(ValueError):
             bank(raw.replace(b"32.98</td>", b"99</td>", 1))
+
+    def test_partial_max_display(self):
+        from unittest.mock import patch
+        now = datetime.now(timezone.utc)
+        raw = json.dumps({"at": int(now.timestamp()), "last": "33.06"}).encode()
+        with patch(__name__+".fetch", side_effect=[raw]+[b"<html>Access denied</html>"]*5):
+            s = collect()
+        self.assertEqual(s["status"], "DATA UNAVAILABLE")
+        self.assertEqual(s["source_quotes"]["max"]["last"], "33.06")
+        self.assertNotIn("premium_pct", s)
+        self.assertIn("MAX USDT/TWD: 33.06", render(s))
+        self.assertIn("possible access denial", s["diagnostics"]["bot"]["shape"]["response_kind"])
 
     def test_bank_home(self):
         raw = """<h2>金融市場查詢</h2><div>美金 <b>USD</b>
