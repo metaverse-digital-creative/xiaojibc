@@ -172,6 +172,44 @@ def bank_home(raw):
     return buy, sell, next(iter(stamps))
 
 
+MIRROR = "https://raw.githubusercontent.com/haotool/app/data/public/rates/latest.json"
+
+
+def mirror_quote(raw):
+    """Third-party BOT CSV mirror; timestamp is mirror change-detection time."""
+    r = json.loads(raw)
+    if (r.get("base") != "TWD" or r.get("source") != "Taiwan Bank (臺灣銀行牌告匯率)"
+            or r.get("sourceUrl") != "https://rate.bot.com.tw/xrt"):
+        raise ValueError("unexpected mirror source or base")
+    t = datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        raise ValueError("mirror timestamp missing timezone")
+    stamp = " ".join(r["updateTime"].split())
+    update = datetime.strptime(stamp, "%Y/%m/%d %H:%M:%S").replace(tzinfo=TZ)
+    if abs(t-update) > timedelta(seconds=1):
+        raise ValueError("mirror timestamp mismatch")
+    spot = r["details"]["USD"]["spot"]
+    buy, sell = positive(spot["buy"]), positive(spot["sell"])
+    if buy > sell:
+        raise ValueError("invalid mirror spread")
+    return buy, sell, t
+
+
+def indicative(max_quote, mirror, now):
+    price, mt = max_quote
+    buy, sell, rt = mirror
+    if not (timedelta(0) <= now-mt <= timedelta(minutes=15)
+            and timedelta(0) <= now-rt <= timedelta(hours=1)
+            and abs(mt-rt) <= timedelta(hours=1)):
+        return None
+    mid = (buy+sell)/2
+    return {"reference_mid": str(mid), "buy": str(buy), "sell": str(sell),
+            "premium_pct": str((price/mid-1)*100),
+            "mirror_changed_at": rt.astimezone(TZ).isoformat(),
+            "timestamp_kind": "mirror detection time, not official USD quote time",
+            "source": MIRROR}
+
+
 def bank_shape(raw):
     """Bounded structural evidence only, no provider page body."""
     p = Rows()
@@ -252,6 +290,25 @@ def collect():
                 q.update(buy=str(v[0]), sell=str(v[1]), mid=str((v[0]+v[1])/2))
         quotes[name] = q
     s["source_quotes"] = quotes
+    if s["status"] != "FRESH" and "max" in parsed:
+        detail = {"url": MIRROR, "source": "bot_mirror", "stage": "fetch"}
+        try:
+            raw = fetch(MIRROR)
+            detail.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), stage="parse")
+            mq = mirror_quote(raw)
+            detail.update(status="PARSED", mirror_changed_at=mq[-1].astimezone(TZ).isoformat())
+            reference = indicative(parsed["max"], mq, datetime.now(timezone.utc))
+            if reference is not None:
+                s["status"] = "INDICATIVE"
+                s["reason"] = "official BOT quote unavailable or stale; mirror estimate only"
+                s["indicative"] = reference
+                s["sources"]["bot_mirror"] = MIRROR
+            else:
+                detail["status"] = "STALE"
+        except Exception as e:
+            detail.update(status="ERROR", reason=type(e).__name__)
+        attempts.append(detail)
+        diagnostics["bot_mirror"] = detail
     s["response_hashes"] = hashes
     s["diagnostics"] = diagnostics
     s["attempts"] = attempts
@@ -260,8 +317,11 @@ def collect():
 
 def render(s):
     fresh = s["status"] == "FRESH"
-    value = format(D(s["premium_pct"]), "+.4f") + "%" if fresh else "—"
-    title = s["realm_name"] if fresh else "溢價尚無有效基準｜等待可信機緣"
+    estimate = s.get("indicative") if s["status"] == "INDICATIVE" else None
+    value = format(D(s["premium_pct"]), "+.4f") + "%" if fresh else (
+        "~" + format(D(estimate["premium_pct"]), "+.4f") + "%" if estimate else "—")
+    title = s["realm_name"] if fresh else (
+        "參考溢價・第三方台銀轉載（非正式境界）" if estimate else "溢價尚無有效基準｜等待可信機緣")
     selected = s["realm_id"] if fresh else 0
     color = COLORS[selected-1] if selected else "#94a3b8"
     stamp = s.get("observed_at", "尚未執行")
@@ -278,8 +338,12 @@ def render(s):
     bot_text = ("BOT USD spot midpoint: " + s["bot_mid"]) if fresh else (
         "BOT USD/TWD midpoint: " + bq["mid"] + " @ " + bq["source_time"][11:19]
         if bq.get("fresh") and "mid" in bq else source_status("bot"))
+    if estimate:
+        bot_text = "BOT mirror midpoint: " + estimate["reference_mid"] + " (HaoRate)"
     times = ("MAX " + s["max_at"][11:19] + " / BOT " + s["bot_at"][11:19] + " (UTC+8)"
              if "max_at" in s and "bot_at" in s else "Source timestamps unavailable")
+    if estimate:
+        times = "Mirror change detected: " + estimate["mirror_changed_at"][:16] + " (UTC+8)"
     bars = "".join(f'<rect x="{28+i*60}" y="135" width="56" height="20" rx="3" fill="{c}" opacity="{1 if selected==i+1 else .5}"/><text x="{56+i*60}" y="170" text-anchor="middle" font-size="11">{i+1}</text>' for i,c in enumerate(COLORS))
     marker = f'<path d="M{50+(selected-1)*60} 124 h12 l-6 9 z" fill="#f8fafc"/>' if selected else ""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="600" height="290" viewBox="0 0 600 290" role="img">
@@ -345,11 +409,27 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bank(raw.replace(b"32.98</td>", b"99</td>", 1))
 
+    def test_mirror_estimate_is_not_official(self):
+        now = datetime(2026,12,9,14,tzinfo=TZ)
+        raw = json.dumps({"timestamp":now.astimezone(timezone.utc).isoformat(),
+                          "updateTime":"2026/12/09 14:00:00",
+                          "source":"Taiwan Bank (臺灣銀行牌告匯率)",
+                          "sourceUrl":"https://rate.bot.com.tw/xrt","base":"TWD",
+                          "details":{"USD":{"spot":{"buy":32.98,"sell":33.08}}}})
+        q = mirror_quote(raw)
+        i = indicative((D("33.06"),now),q,now)
+        self.assertAlmostEqual(float(i["premium_pct"]),.0908265)
+        self.assertIsNone(indicative((D("33.06"),now),q,now+timedelta(hours=2)))
+        self.assertNotIn("realm_id",i)
+        self.assertIn("~+0.0908%",render(dict(status="INDICATIVE",indicative=i)))
+        with self.assertRaises(ValueError):
+            mirror_quote(raw.replace("14:00:00","13:00:00",1))
+
     def test_partial_max_display(self):
         from unittest.mock import patch
         now = datetime.now(timezone.utc)
         raw = json.dumps({"at": int(now.timestamp()), "last": "33.06"}).encode()
-        with patch(__name__+".fetch", side_effect=[raw]+[b"<html>Access denied</html>"]*5):
+        with patch(__name__+".fetch", side_effect=[raw]+[b"<html>Access denied</html>"]*5+[b"{}"]):
             s = collect()
         self.assertEqual(s["status"], "DATA UNAVAILABLE")
         self.assertEqual(s["source_quotes"]["max"]["last"], "33.06")
