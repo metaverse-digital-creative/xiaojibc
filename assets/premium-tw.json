@@ -1,35 +1,35 @@
 {
   "status": "LAST KNOWN",
   "reason": "source fetch/parse failed",
-  "observed_at": "2026-12-26T15:45:58.321678+08:00",
+  "observed_at": "2026-12-26T22:49:43.526380+08:00",
   "sources": {
     "max": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
     "bot": "https://rate.bot.com.tw/xrt?Lang=zh-TW"
   },
   "source_quotes": {
     "max": {
-      "source_time": "2026-12-26T15:45:57+08:00",
-      "age_seconds": 1.322,
+      "source_time": "2026-12-26T22:49:41+08:00",
+      "age_seconds": 2.526,
       "fresh": true,
-      "last": "33.126"
+      "last": "33.115"
     }
   },
   "response_hashes": {
-    "max_sha256": "ffed1f4d2789361b656d0a9cc8e76e1ac7406cdce011ecd9eb43212922410c07"
+    "max_sha256": "cba1a2dbe2959a3acf0b9bed6277e5cf62f70aa277fbca3380d685e3ad04a6ba"
   },
   "diagnostics": {
     "max": {
       "url": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
-      "bytes": 226,
-      "sha256": "ffed1f4d2789361b656d0a9cc8e76e1ac7406cdce011ecd9eb43212922410c07",
+      "bytes": 228,
+      "sha256": "cba1a2dbe2959a3acf0b9bed6277e5cf62f70aa277fbca3380d685e3ad04a6ba",
       "status": "PARSED",
-      "source_time": "2026-12-26T15:45:57+08:00"
+      "source_time": "2026-12-26T22:49:41+08:00"
     },
     "bot": {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?page=print",
       "bytes": 1919,
-      "sha256": "4ffd2c8a6f08b1c283dee69c2b529758bb3a3e5909e4c870d7f95071b2a11c6b",
+      "sha256": "c23391a028cfbb0888c46155e02cbac5ba1e2e1dcb19550de1c3b83ebc8a5e3a",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
@@ -56,16 +56,16 @@
     {
       "source": "max",
       "url": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
-      "bytes": 226,
-      "sha256": "ffed1f4d2789361b656d0a9cc8e76e1ac7406cdce011ecd9eb43212922410c07",
+      "bytes": 228,
+      "sha256": "cba1a2dbe2959a3acf0b9bed6277e5cf62f70aa277fbca3380d685e3ad04a6ba",
       "status": "PARSED",
-      "source_time": "2026-12-26T15:45:57+08:00"
+      "source_time": "2026-12-26T22:49:41+08:00"
     },
     {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?Lang=zh-TW",
       "bytes": 1919,
-      "sha256": "8f544df4febfa2fe276f5eecde7df1bad9e344e4bc4c0ace00e3aa190ab536d4",
+      "sha256": "813ac266d01f4c95a40557870f90981a1ed5f13cd8bb21de157ea41e91a43888",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
@@ -82,7 +82,7 @@
       "source": "bot",
       "url": "https://www.bot.com.tw/tw/personal-banking",
       "bytes": 1874,
-      "sha256": "24798d82bf6fb2be305ef81152fd85ae36050d2ee5e73569ed8e1e54da5ecc4b",
+      "sha256": "3a245bbe852c74fd4d675b18ed771dbf70c1b5bebd033a3749338421aec179d0",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT home USD panel/time counts=0/0",
@@ -99,7 +99,7 @@
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?mode=desktop",
       "bytes": 1919,
-      "sha256": "7f311330789bc5a0e2652de7a8b2cd7d26031f90c611371197f82463791319e4",
+      "sha256": "3bf1fd1875e3fbbdb6e064321742b331966c1c15a2d497436f6d91bd2b38f28a",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
@@ -116,7 +116,7 @@
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt/all/day?Lang=zh-TW",
       "bytes": 1919,
-      "sha256": "35f6c999eff1e5b753c36d717987fb7b8c822f13034f3c937f28455996cad2c2",
+      "sha256": "ae14c34784d3f56b2e474b26d66ae8d50d24e1e90d7503e7911cf667e7c39057",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
@@ -133,7 +133,7 @@
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?page=print",
       "bytes": 1919,
-      "sha256": "4ffd2c8a6f08b1c283dee69c2b529758bb3a3e5909e4c870d7f95071b2a11c6b",
+      "sha256": "c23391a028cfbb0888c46155e02cbac5ba1e2e1dcb19550de1c3b83ebc8a5e3a",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
@@ -178,8 +178,8 @@
       }
     },
     "age_seconds": {
-      "max": 22309.394,
-      "fx": 22825.075
+      "max": 47734.644,
+      "fx": 48250.325
     }
   }
 }
