@@ -1,7 +1,7 @@
 {
   "status": "INDICATIVE",
   "reason": "official BOT quote unavailable or stale; mirror estimate only",
-  "observed_at": "2026-12-29T02:51:34.961785+08:00",
+  "observed_at": "2026-12-29T10:17:36.338004+08:00",
   "sources": {
     "max": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
     "bot": "https://rate.bot.com.tw/xrt?Lang=zh-TW",
@@ -9,43 +9,43 @@
   },
   "source_quotes": {
     "max": {
-      "source_time": "2026-12-29T02:51:33+08:00",
-      "age_seconds": 1.785,
+      "source_time": "2026-12-29T10:17:35+08:00",
+      "age_seconds": 1.311,
       "fresh": true,
-      "last": "33.051"
+      "last": "33.048"
     }
   },
   "indicative": {
-    "reference_mid": "33.045",
-    "buy": "32.97",
-    "sell": "33.12",
-    "premium_pct": "0.018157058556513844757149300",
-    "mirror_changed_at": "2026-12-29T02:25:31.197000+08:00",
+    "reference_mid": "33.04",
+    "buy": "32.99",
+    "sell": "33.09",
+    "premium_pct": "0.024213075060532687651331700",
+    "mirror_changed_at": "2026-12-29T10:10:29.056000+08:00",
     "timestamp_kind": "mirror detection time, not official USD quote time",
     "source": "https://raw.githubusercontent.com/haotool/app/data/public/rates/latest.json"
   },
   "response_hashes": {
-    "max_sha256": "0a13598ee01905dba1b108567c73b65dd46d5a22dea5f0937fd6cbdde8b22930"
+    "max_sha256": "c475c1ee7ca703e8d304e5944537c41ed7ae857a42edeb8b9a395806f4a3bf4d"
   },
   "diagnostics": {
     "max": {
       "url": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
-      "bytes": 228,
-      "sha256": "0a13598ee01905dba1b108567c73b65dd46d5a22dea5f0937fd6cbdde8b22930",
+      "bytes": 227,
+      "sha256": "c475c1ee7ca703e8d304e5944537c41ed7ae857a42edeb8b9a395806f4a3bf4d",
       "status": "PARSED",
-      "source_time": "2026-12-29T02:51:33+08:00"
+      "source_time": "2026-12-29T10:17:35+08:00"
     },
     "bot": {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?page=print",
-      "bytes": 1907,
-      "sha256": "382c894c41171917d4a0b0d3a6736ef25be73553269410af1336652f6e6b141f",
+      "bytes": 1886,
+      "sha256": "32fda5924bc5358797d6ed1f00b7336609e09a8b396cee320b0deb9d61836e33",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
       "shape": {
         "response_kind": "no classified denial marker",
-        "bytes": 1907,
+        "bytes": 1886,
         "usd_rows": 0,
         "spot_labels": [],
         "quote_label_present": false,
@@ -56,32 +56,32 @@
       "url": "https://raw.githubusercontent.com/haotool/app/data/public/rates/latest.json",
       "source": "bot_mirror",
       "stage": "parse",
-      "bytes": 7480,
-      "sha256": "cc72d803dba4f30fd6daa244a0b02eba25b5203a801aefd8f848a79d7b584f9c",
+      "bytes": 7469,
+      "sha256": "88e40fb0f4ab9bbf0d4e75c0bb04581bdb34c22667673893367db9e4ff0fe029",
       "status": "PARSED",
-      "mirror_changed_at": "2026-12-29T02:25:31.197000+08:00"
+      "mirror_changed_at": "2026-12-29T10:10:29.056000+08:00"
     }
   },
   "attempts": [
     {
       "source": "max",
       "url": "https://max-api.maicoin.com/api/v2/tickers/usdttwd",
-      "bytes": 228,
-      "sha256": "0a13598ee01905dba1b108567c73b65dd46d5a22dea5f0937fd6cbdde8b22930",
+      "bytes": 227,
+      "sha256": "c475c1ee7ca703e8d304e5944537c41ed7ae857a42edeb8b9a395806f4a3bf4d",
       "status": "PARSED",
-      "source_time": "2026-12-29T02:51:33+08:00"
+      "source_time": "2026-12-29T10:17:35+08:00"
     },
     {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?Lang=zh-TW",
-      "bytes": 1907,
-      "sha256": "ab7184710a4eefb07be0c9889ffff47f1d1e1306548dd0560bba5d4fa72c8ddb",
+      "bytes": 1886,
+      "sha256": "309394960da61f0db9a4efecf87a83772f33b3d083a7ee27a72e0cdcf8f2e3a0",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
       "shape": {
         "response_kind": "no classified denial marker",
-        "bytes": 1907,
+        "bytes": 1886,
         "usd_rows": 0,
         "spot_labels": [],
         "quote_label_present": false,
@@ -91,14 +91,14 @@
     {
       "source": "bot",
       "url": "https://www.bot.com.tw/tw/personal-banking",
-      "bytes": 1855,
-      "sha256": "639e7dfc6f18284ef459b62b122d027ce49f49ec5436c93b8c6e392112a86b1f",
+      "bytes": 1929,
+      "sha256": "96590e5a0ebcf04e025eec9f3f6370ef31edc9ca48b4fa4b7946ec8826524b48",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT home USD panel/time counts=0/0",
       "shape": {
         "response_kind": "no classified denial marker",
-        "bytes": 1855,
+        "bytes": 1929,
         "usd_rows": 0,
         "spot_labels": [],
         "quote_label_present": false,
@@ -108,14 +108,14 @@
     {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?mode=desktop",
-      "bytes": 1907,
-      "sha256": "4c870caa40baaaaaa05e68475f5779975bd13e58bbf9366bcfd8c2adee17829f",
+      "bytes": 1886,
+      "sha256": "fc7bdd031c90d371a90c9c40ae719224b151005f07e59880e123cb5cb1eb4afd",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
       "shape": {
         "response_kind": "no classified denial marker",
-        "bytes": 1907,
+        "bytes": 1886,
         "usd_rows": 0,
         "spot_labels": [],
         "quote_label_present": false,
@@ -125,14 +125,14 @@
     {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt/all/day?Lang=zh-TW",
-      "bytes": 1907,
-      "sha256": "14d361e9ab8d63077e20f6b11dd9e0039fbba9b118712810348fa480b3b1c14c",
+      "bytes": 1886,
+      "sha256": "9f1833f0d2aef78e056a084f666bd6b5e0379dc3376a4891288b8b231ddd60b4",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
       "shape": {
         "response_kind": "no classified denial marker",
-        "bytes": 1907,
+        "bytes": 1886,
         "usd_rows": 0,
         "spot_labels": [],
         "quote_label_present": false,
@@ -142,14 +142,14 @@
     {
       "source": "bot",
       "url": "https://rate.bot.com.tw/xrt?page=print",
-      "bytes": 1907,
-      "sha256": "382c894c41171917d4a0b0d3a6736ef25be73553269410af1336652f6e6b141f",
+      "bytes": 1886,
+      "sha256": "32fda5924bc5358797d6ed1f00b7336609e09a8b396cee320b0deb9d61836e33",
       "status": "ERROR",
       "stage": "parse",
       "reason": "BOT labelled quote timestamp count=0",
       "shape": {
         "response_kind": "no classified denial marker",
-        "bytes": 1907,
+        "bytes": 1886,
         "usd_rows": 0,
         "spot_labels": [],
         "quote_label_present": false,
@@ -160,10 +160,10 @@
       "url": "https://raw.githubusercontent.com/haotool/app/data/public/rates/latest.json",
       "source": "bot_mirror",
       "stage": "parse",
-      "bytes": 7480,
-      "sha256": "cc72d803dba4f30fd6daa244a0b02eba25b5203a801aefd8f848a79d7b584f9c",
+      "bytes": 7469,
+      "sha256": "88e40fb0f4ab9bbf0d4e75c0bb04581bdb34c22667673893367db9e4ff0fe029",
       "status": "PARSED",
-      "mirror_changed_at": "2026-12-29T02:25:31.197000+08:00"
+      "mirror_changed_at": "2026-12-29T10:10:29.056000+08:00"
     }
   ]
 }
